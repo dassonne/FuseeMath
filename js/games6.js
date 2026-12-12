@@ -1,6 +1,7 @@
-// Jeux de 6e : Rapporteur (estimer et construire des angles) et Mission robot (programmer un déplacement).
+// Jeux de 6e : Rapporteur (estimer et construire des angles), Mission robot (programmer un déplacement)
+// et Juste estimation (choisir l'ordre de grandeur d'un calcul, contre la montre).
 // Logique pure, sans affichage : testée par tests/games6.test.mjs.
-import { rand, pick, shuffle } from './util.js';
+import { rand, pick, shuffle, fmt, dec } from './util.js';
 
 // ------------------------------------------------------------------ Rapporteur
 // 8 manches : une sur deux, estimer un angle dessiné ; sinon, construire un angle donné sans voir la mesure.
@@ -114,6 +115,94 @@ export function robotGrid(round) {
 
 // Points d'une mission robot : réussie au 1er essai → 3, au 2e → 2, ensuite → 1 ; solution montrée → 0.
 export const robotPoints = (failedRuns, solved) => (solved ? Math.max(1, 3 - failedRuns) : 0);
+
+// ------------------------------------------------------------------ Juste estimation
+// 10 calculs à estimer sans les poser : on arrondit chaque nombre, on calcule de tête, et on choisit
+// parmi 4 propositions celle qui est la plus proche du résultat exact, avant la fin du chrono.
+// Points : 3 si la réponse est juste dans la première moitié du temps, 2 ensuite, 0 sinon.
+export const ESTIMATE = { rounds: 10, seconds: 15, goal: 20 };
+
+const noisy = (x, spread) => x + (Math.random() * 2 - 1) * spread; // x à ±spread près
+const oneDec = (x) => dec(x, 1);
+const PEOPLE = ['Léa', 'Hugo', 'Inès', 'Noah', 'Jade', 'Adam', 'Emma', 'Yanis'];
+
+// Chaque générateur renvoie { prompt, exact, E (estimation), how (calcul arrondi), others (pièges), unit }.
+const ESTIMATORS = {
+  // 49,8 × 3,1 ≈ 50 × 3 = 150
+  mul() {
+    const A = pick([20, 30, 40, 50, 60, 70, 80, 90, 200, 300, 400, 500]), B = rand(2, 9);
+    let a = oneDec(noisy(A, A * 0.04)), b = oneDec(noisy(B, 0.2));
+    if (a === A) a = oneDec(A - 0.2);
+    if (b === B) b = oneDec(B + 0.1);
+    const E = A * B;
+    return { prompt: `${fmt(a)} × ${fmt(b)}`, exact: a * b, E, how: `${fmt(A)} × ${B} = ${fmt(E)}`, others: [E / 10, E * 10, E / 100, E * 100, E + A, E - A] };
+  },
+  // 612 ÷ 2,9 ≈ 600 ÷ 3 = 200
+  div() {
+    const E = pick([20, 30, 40, 50, 60, 70, 80, 90, 200, 300]), B = rand(2, 9), A = E * B;
+    const a = Math.round(noisy(A, A * 0.02)) || A + 1, b = oneDec(B + pick([-0.1, 0.1, 0.2, -0.2]));
+    return { prompt: `${fmt(a)} ÷ ${fmt(b)}`, exact: a / b, E, how: `${fmt(A)} ÷ ${B} = ${fmt(E)}`, others: [E / 10, E * 10, E * 100, E + E / 2] };
+  },
+  // 2 987 + 4 012 ≈ 3 000 + 4 000 = 7 000
+  add() {
+    const A = 1000 * rand(1, 8), B = 1000 * rand(1, 9 - A / 1000);
+    const a = A + rand(-140, 140) || A + 37, b = B + rand(-140, 140) || B - 21;
+    const E = A + B;
+    return { prompt: `${fmt(a)} + ${fmt(b)}`, exact: a + b, E, how: `${fmt(A)} + ${fmt(B)} = ${fmt(E)}`, others: [E - 1000, E + 1000, E * 10, E / 10, E + 2000] };
+  },
+  // 8 104 − 2 896 ≈ 8 000 − 3 000 = 5 000
+  sub() {
+    const A = 1000 * rand(4, 9), B = 1000 * rand(1, A / 1000 - 2);
+    const a = A + rand(-140, 140) || A + 12, b = B + rand(-140, 140) || B - 8;
+    const E = A - B;
+    return { prompt: `${fmt(a)} − ${fmt(b)}`, exact: a - b, E, how: `${fmt(A)} − ${fmt(B)} = ${fmt(E)}`, others: [E - 1000, E + 1000, E * 10, A + B] };
+  },
+  // 49 % de 812 ≈ 50 % de 800 = 400
+  pct() {
+    const [p, frac] = pick([[50, 'la moitié'], [25, 'le quart'], [10, 'le dixième']]);
+    const N = 100 * rand(2, 9) * (p === 25 ? 4 : 1);
+    const q = p === 10 ? 10 : p + pick([-1, 1]), n = N + (rand(-15, 15) || 9);
+    const E = (p * N) / 100;
+    return { prompt: `${q} % de ${fmt(n)}`, exact: (q * n) / 100, E, how: `${p} % de ${fmt(N)}, c'est ${frac} : ${fmt(E)}`, others: [E * 10, E / 10, E * 2, N] };
+  },
+  // Situations : prix, distances.
+  price() {
+    const who = pick(PEOPLE), n = rand(3, 9);
+    const [item, P, une] = pick([['livres', 20], ['places de cinéma', 10, true], ['cahiers', 3], ['jeux', 30], ['t-shirts', 15], ['bouteilles de jus', 2, true]]);
+    const p = dec(P - pick([0.1, 0.05, 0.2, 0.01]), 2), E = n * P;
+    return { prompt: `${who} achète ${n} ${item} à ${p.toFixed(2).replace('.', ',')} € ${une ? 'l\'une' : 'l\'un'}. Combien paie-t-${/^(Léa|Inès|Jade|Emma)$/.test(who) ? 'elle' : 'il'} environ ?`, exact: n * p, E, how: `${n} × ${P} = ${fmt(E)}`, others: [E * 10, E / 10, E * 2, E + 10 * n], unit: '€' };
+  },
+  trip() {
+    const v = pick([50, 60, 80, 90, 100, 110, 120]), t = rand(2, 6);
+    const vv = v + pick([-2, -1, 1, 2, 3]), tt = oneDec(t + pick([-0.1, 0.1, -0.2]));
+    const E = v * t;
+    return { prompt: `Une voiture roule pendant ${fmt(tt)} h à ${vv} km/h. Quelle distance parcourt-elle environ ?`, exact: vv * tt, E, how: `${v} × ${t} = ${fmt(E)}`, others: [E * 10, E / 10, v + t * 10, E + 2 * v], unit: 'km' };
+  },
+};
+
+// Ordre des manches : additions et soustractions d'abord, puis produits, quotients, pourcentages et situations.
+const ESTIMATE_PLAN = [['add', 'sub'], ['add', 'mul'], ['mul', 'sub'], ['mul', 'div'], ['div', 'mul'], ['pct', 'mul'], ['price', 'div'], ['pct', 'trip'], ['trip', 'price'], ['div', 'pct', 'price']];
+
+// Garde 3 pièges plus éloignés du résultat exact que l'estimation, distincts et positifs.
+function estimateChoices(q) {
+  const far = (d) => Math.abs(q.exact - d) > Math.abs(q.exact - q.E) * 1.5 + 1e-9;
+  const traps = [...new Set(q.others.map((x) => dec(x, 2)))].filter((d) => d > 0 && d !== q.E && far(d));
+  return shuffle([q.E, ...shuffle(traps).slice(0, 3)]);
+}
+
+export function estimateQuestion(round) {
+  for (let i = 0; i < 50; i++) {
+    const kind = pick(ESTIMATE_PLAN[Math.min(round, ESTIMATE_PLAN.length - 1)]);
+    const q = { kind, ...ESTIMATORS[kind]() };
+    const choices = estimateChoices(q);
+    if (choices.length === 4) return { ...q, exact: dec(q.exact, 4), answer: q.E, choices };
+  }
+  return estimateQuestion(0);
+}
+
+export const estimateRounds = (n = ESTIMATE.rounds) => Array.from({ length: n }, (_, i) => estimateQuestion(i));
+export const estimatePoints = (correct, elapsed) => (!correct ? 0 : elapsed <= ESTIMATE.seconds / 2 ? 3 : 2);
+export const ESTIMATE_KINDS = Object.keys(ESTIMATORS);
 
 // Pour varier les phrases d'encouragement.
 export const cheer = () => pick(['Bravo !', 'Super !', 'Génial !', 'Bien joué !', 'Excellent !']);

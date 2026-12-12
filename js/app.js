@@ -1,9 +1,9 @@
 import { PLANETS, GRADES, planetsFor, skillsOfGrade, buildMission, buildFlash, VIRGULE_SKILLS, NUM_MAX, TABLES_BY_LEVEL, tablesQuestion, factKey, answerTiles } from './skills.js';
 import { MEMORY6_PAIRS } from './skills6.js';
-import { PROTRACTOR, protractorRounds, protractorPoints, ROBOT, robotGrid as makeRobotGrid, runProgram, shortest, robotPoints, COMMANDS, cheer } from './games6.js';
+import { PROTRACTOR, protractorRounds, protractorPoints, ROBOT, robotGrid as makeRobotGrid, runProgram, shortest, robotPoints, COMMANDS, cheer, ESTIMATE, estimateRounds, estimatePoints } from './games6.js';
 import * as Store from './store.js';
 import { rocket, planet, numberLine, fraction, hero, heroHead, monster, sceneBg, sceneColors, angle, robotGrid } from './visuals.js';
-import { pick, shuffle, sample, escapeHtml, fmt, fractionWords, fracHtml, todayStr } from './util.js';
+import { pick, shuffle, sample, escapeHtml, fmt, dec, fractionWords, fracHtml, todayStr } from './util.js';
 import { storageRisks, protectStorage, isProtected, RISK_TEXT } from './safety.js';
 
 const app = document.getElementById('app');
@@ -227,6 +227,7 @@ function renderHome() {
         <button data-arcade="tables"><span>✖️</span><b>Défi tables</b><small>1 minute · objectif ${Store.TABLES_CHALLENGE.goal}</small><small class="rec">${state.records.tables ? `Record : ${state.records.tables}` : 'Pas encore de record'}</small></button>
         <button data-arcade="memory6"><span>🃏</span><b>Memory</b><small>des écritures</small><small class="rec">${state.records.memory6 ? `Record : ${state.records.memory6} coups` : 'Pas encore de record'}</small></button>
         <button data-arcade="rapporteur"><span>📐</span><b>Rapporteur</b><small>estimer les angles</small><small class="rec">${state.records.rapporteur ? `Record : ${state.records.rapporteur}/${PROTRACTOR.rounds * 3}` : 'Pas encore de record'}</small></button>
+        <button data-arcade="estimation"><span>🎯</span><b>Juste estimation</b><small>ordre de grandeur · chrono</small><small class="rec">${state.records.estimation ? `Record : ${state.records.estimation}/${ESTIMATE.rounds * 3}` : 'Pas encore de record'}</small></button>
         <button data-arcade="robot"><span>🤖</span><b>Mission robot</b><small>programmer le rover</small><small class="rec">${state.records.robot ? `Record : ${state.records.robot}/${ROBOT.rounds * 3}` : 'Pas encore de record'}</small></button>` : `
         <button data-arcade="flash"><span>⚡</span><b>Défi éclair</b><small>12 calculs · 3 min</small><small class="rec">${state.records.flash ? `Record : ${state.records.flash}/12` : 'Pas encore de record'}</small></button>
         <button data-arcade="tables"><span>✖️</span><b>Défi tables</b><small>1 minute · objectif ${Store.TABLES_CHALLENGE.goal}</small><small class="rec">${state.records.tables ? `Record : ${state.records.tables}` : 'Pas encore de record'}</small></button>
@@ -240,7 +241,7 @@ function renderHome() {
   }));
   app.querySelectorAll('[data-arcade]').forEach((b) => b.addEventListener('click', () => {
     const a = b.dataset.arcade;
-    if (a.startsWith('memory')) renderMemory(a); else if (a === 'rapporteur') startProtractor(); else if (a === 'robot') startRobot(); else startArcade(a);
+    if (a.startsWith('memory')) renderMemory(a); else if (a === 'rapporteur') startProtractor(); else if (a === 'robot') startRobot(); else if (a === 'estimation') startEstimate(); else startArcade(a);
   }));
   app.querySelector('#switch-player').addEventListener('click', renderPlayers);
   app.querySelector('#resume-mission')?.addEventListener('click', resumeMission);
@@ -560,6 +561,63 @@ function robotOutcome(res) {
   });
 }
 
+// Juste estimation : choisir l'ordre de grandeur d'un calcul avant la fin du chrono, sans le poser.
+function startEstimate() {
+  game = { kind: 'estimation', rounds: estimateRounds(), idx: 0, score: 0, timer: null };
+  renderEstimate();
+}
+
+function renderEstimate() {
+  const q = game.rounds[game.idx], unit = q.unit ? ` ${q.unit}` : '';
+  const story = q.kind === 'price' || q.kind === 'trip';
+  const start = Date.now(), total = ESTIMATE.seconds * 1000;
+  screen(`
+    <header class="mission-top"><button class="close" data-go="home" aria-label="quitter">✕</button>
+      <div class="progress"><span>🎯 Calcul ${game.idx + 1}/${game.rounds.length}</span><span>${pts(game.score)}</span></div></header>
+    <main class="game6">
+      <div class="q-card">
+        <p class="g6-small">${story ? 'Estime sans poser le calcul :' : 'Quel est l\'ordre de grandeur de ce calcul ? Arrondis, puis calcule de tête.'}</p>
+        <p class="${story ? 'g6-prompt' : 'est-calc'}">${q.prompt}</p>
+        <div class="est-bar"><i id="ebar"></i></div>
+        <div class="choices">${q.choices.map((c) => `<button data-c="${c}">≈ ${fmt(c)}${unit}</button>`).join('')}</div>
+        <div id="efb"></div>
+      </div>
+    </main>`, 'space');
+  const bar = app.querySelector('#ebar');
+  const done = (picked) => {
+    clearInterval(game.timer);
+    const elapsed = (Date.now() - start) / 1000, ok = picked === q.answer, n = estimatePoints(ok, elapsed);
+    game.score += n;
+    if (ok) sfx.good(); else sfx.bad();
+    app.querySelectorAll('.choices button').forEach((b) => {
+      b.disabled = true;
+      if (Number(b.dataset.c) === q.answer) b.classList.add('good');
+      else if (Number(b.dataset.c) === picked) b.classList.add('bad');
+    });
+    const head = picked === null ? '⏰ Temps écoulé !' : ok ? `${cheer()}${n === 3 ? ' Et en un éclair !' : ''}` : 'Pas tout à fait.';
+    const last = game.idx === game.rounds.length - 1;
+    app.querySelector('#efb').innerHTML = `<div class="feedback ${ok ? 'good-soft' : 'hint'}"><p><b>${head}</b></p>
+      <p>On arrondit : ${q.how}${unit}. Le calcul exact donne ${dec(q.exact, 2) === q.exact ? '' : 'environ '}${fmt(dec(q.exact, 2))}${unit} : la bonne estimation était <b>${fmt(q.answer)}${unit}</b>.</p>
+      <p class="g6-pts">${starsOf(n)} +${pts(n)}</p>
+      <button class="btn primary" id="enext">${last ? 'Voir mon score' : 'Calcul suivant ▶'}</button></div>`;
+    app.querySelector('.progress span:last-child').textContent = pts(game.score);
+    app.querySelector('#enext').addEventListener('click', () => {
+      if (last) return gameResult('estimation', game.score, game.rounds.length * 3, ESTIMATE.goal);
+      game.idx++; renderEstimate();
+    });
+  };
+  app.querySelectorAll('.choices button').forEach((b) => b.addEventListener('click', () => done(Number(b.dataset.c))));
+  clearInterval(game.timer);
+  game.timer = setInterval(() => {
+    if (!app.contains(bar)) return clearInterval(game.timer); // écran quitté
+    const left = Math.max(0, 1 - (Date.now() - start) / total);
+    bar.style.width = `${left * 100}%`;
+    bar.classList.toggle('urgent', left < 0.3);
+    bar.classList.toggle('half', left < 0.5);
+    if (!left) done(null);
+  }, 100);
+}
+
 function gameResult(kind, score, total, goal) {
   const out = Store.finishArcade(state, { game: kind, score, total });
   persist();
@@ -567,7 +625,7 @@ function gameResult(kind, score, total, goal) {
   game = null;
   const won = score >= goal;
   if (won) sfx.win(); else sfx.bad();
-  const icon = kind === 'robot' ? '🤖' : '📐';
+  const icon = { robot: '🤖', rapporteur: '📐', estimation: '🎯' }[kind];
   screen(`
     <main class="result">
       <h2>${won ? 'Défi réussi !' : 'Bien essayé !'}</h2>
@@ -581,7 +639,7 @@ function gameResult(kind, score, total, goal) {
         <button class="btn" data-go="home">Retour à la carte</button>
       </div>
     </main>`, 'space');
-  app.querySelector('#again').addEventListener('click', () => (kind === 'robot' ? startRobot() : startProtractor()));
+  app.querySelector('#again').addEventListener('click', () => ({ robot: startRobot, rapporteur: startProtractor, estimation: startEstimate })[kind]());
 }
 
 const arcadeBanners = (out) => `

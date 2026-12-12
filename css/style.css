@@ -644,3 +644,16 @@ table.month { border-collapse: collapse; font-weight: 700; font-variant-numeric:
 .cmd small { font-size: .45em; font-weight: 700; }
 .cmd:disabled, .g6-slider :disabled { opacity: .5; }
 .row-btns.center { justify-content: center; }
+
+/* Juste estimation */
+.est-calc { margin: 4px 0; font-size: 2.1em; font-weight: 800; white-space: nowrap; }
+.est-bar { width: 100%; height: 12px; border-radius: 999px; background: #ece8fb; overflow: hidden; }
+.est-bar i { display: block; height: 100%; width: 100%; background: var(--good); border-radius: 999px; transition: width .1s linear, background .3s; }
+.est-bar i.half { background: var(--hint); }
+.est-bar i.urgent { background: var(--bad); }
+.game6 .choices button.good { background: var(--good); color: #fff; box-shadow: 0 4px 0 #168a45; }
+.game6 .choices button.bad { background: #fde2e2; color: var(--bad); box-shadow: none; }
+.game6 .choices button:disabled { background: #f1effa; color: #a9a4c9; text-decoration: none; }
+.game6 .choices button.bad { text-decoration: line-through; }
+.game6 .choices button.good:disabled { background: var(--good); color: #fff; box-shadow: 0 4px 0 #168a45; }
+.game6 .choices button.bad:disabled { background: #fde2e2; color: var(--bad); }

@@ -29,7 +29,7 @@ Inspiré de MathHero :
 | 🔵 **Mesuria** | Grandeurs et mesures | conversions de longueurs et d'aires, périmètre et aire, périmètre du disque, volume en cm³, horaires et durées (0,75 h = 45 min) |
 | 🩵 **Robotix** | Données, probabilités, algorithmique | échelle de probabilité, sacs de billes et dés, lire un tableau (covoiturage), programmes de calcul, déplacements d'un rover, suites, programme qui dessine un carré |
 
-Réponses décimales au pavé numérique (touche virgule) ou en 4 tuiles avec des pièges typiques (virgule décalée, ±1 dixième). Défis de 6e : **Défi virgule** (12 calculs décimaux en 3 minutes), **Défi tables**, **Memory des écritures** (1/4 ↔ 0,25 ↔ 25 %), **Rapporteur** (8 manches : estimer un angle à l'œil, ou construire un angle donné sans voir la mesure ; plus on est proche, plus on marque de points, puis le rapporteur corrige) et **Mission robot** (5 grilles de difficulté croissante : assembler les cartes « Avancer », « Tourner à gauche », « Tourner à droite » pour amener le rover jusqu'au cristal en évitant les rochers ; solution proposée après 3 essais).
+Réponses décimales au pavé numérique (touche virgule) ou en 4 tuiles avec des pièges typiques (virgule décalée, ±1 dixième). Défis de 6e : **Défi virgule** (12 calculs décimaux en 3 minutes), **Défi tables**, **Memory des écritures** (1/4 ↔ 0,25 ↔ 25 %), **Rapporteur** (8 manches : estimer un angle à l'œil, ou construire un angle donné sans voir la mesure ; plus on est proche, plus on marque de points, puis le rapporteur corrige) **Juste estimation** (10 calculs à estimer contre la montre, 15 secondes chacun : additions, produits, quotients et pourcentages avec des nombres « presque ronds », puis situations de prix et de distances ; on choisit l'ordre de grandeur parmi 4 propositions, la correction montre l'arrondi et le résultat exact) et **Mission robot** (5 grilles de difficulté croissante : assembler les cartes « Avancer », « Tourner à gauche », « Tourner à droite » pour amener le rover jusqu'au cristal en évitant les rochers ; solution proposée après 3 essais).
 
 ### CE1 : programme 2025 et livret d'accompagnement (éduscol)
 
@@ -79,7 +79,7 @@ npm test                      # vérifie les exercices générés, les joueurs, 
 
 - `js/skills.js` : classes, planètes et générateurs d'exercices du CE1 (pour ajouter une notion, ajouter un objet dans la liste de la planète)
 - `js/skills6.js` : générateurs d'exercices de 6e
-- `js/games6.js` : logique des jeux Rapporteur et Mission robot
+- `js/games6.js` : logique des jeux Rapporteur, Mission robot et Juste estimation
 - `js/store.js` : progression, étoiles, trophées
 - `js/app.js` : écrans et interactions
 - `js/visuals.js` : illustrations SVG

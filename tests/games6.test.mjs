@@ -44,6 +44,26 @@ check(G.runProgram(g, ['R', 'R', 'R', 'R', 'F']).path.at(-1).y === 1, 'quatre qu
 check(G.shortest(g).length === 5, 'plus court chemin autour du rocher');
 check(G.robotPoints(0, true) === 3 && G.robotPoints(1, true) === 2 && G.robotPoints(5, true) === 1 && G.robotPoints(0, false) === 0, 'points de la Mission robot');
 
+// Juste estimation : l'estimation proposée est toujours la proposition la plus proche du résultat exact.
+const { fmt } = await import('../js/util.js');
+const seenKinds = new Set();
+for (let i = 0; i < 400; i++) {
+  for (const [round, q] of G.estimateRounds().entries()) {
+    seenKinds.add(q.kind);
+    const tag = `${q.prompt} (manche ${round + 1})`;
+    check(q.choices.length === 4 && new Set(q.choices).size === 4 && q.choices.includes(q.answer), `4 propositions distinctes dont la bonne : ${tag}`);
+    check(q.choices.every((c) => c > 0 && Number.isFinite(c)), `propositions positives : ${tag}`);
+    const dist = (c) => Math.abs(q.exact - c);
+    check(q.choices.every((c) => c === q.answer || dist(c) > dist(q.answer) * 1.5), `la bonne réponse est nettement la plus proche : ${tag} → ${q.choices}`);
+    check(Math.abs(q.exact - q.answer) / q.answer < 0.15, `l'estimation est proche du résultat exact : ${tag} (${q.exact} ≈ ${q.answer})`);
+    check(!/\d\.\d/.test(q.prompt) && !/\d\.\d/.test(q.how) && !/undefined|NaN/.test(q.prompt + q.how), `écriture française : ${tag}`);
+    check(q.choices.every((c) => !fmt(c).includes('.')), 'propositions avec virgule');
+    if (q.unit === '€') check(/\d,\d\d €/.test(q.prompt) && !/,00 €/.test(q.prompt), `prix avec centimes : ${tag}`);
+  }
+}
+check(G.ESTIMATE_KINDS.every((k) => seenKinds.has(k)), 'tous les types de calcul apparaissent');
+check(G.estimatePoints(true, 3) === 3 && G.estimatePoints(true, G.ESTIMATE.seconds - 1) === 2 && G.estimatePoints(false, 1) === 0, 'points de Juste estimation');
+
 // Records et trophées.
 const s = Store.fromSaved({ stars: 0, planets: {}, grade: '6e' });
 const out = Store.finishArcade(s, { game: 'rapporteur', score: 19, total: 24 });
@@ -52,6 +72,8 @@ const out2 = Store.finishArcade(s, { game: 'robot', score: 7, total: 15 });
 check(s.records.robot === 7 && out2.stars === 2 && !out2.newBadges.some((b) => b.id === 'robot'), 'Mission robot : record sans trophée');
 Store.finishArcade(s, { game: 'robot', score: 13, total: 15 });
 check(s.badges.includes('robot'), 'trophée Programmeur');
+const out3 = Store.finishArcade(s, { game: 'estimation', score: 21, total: 30 });
+check(s.records.estimation === 21 && out3.stars === 3 && out3.newBadges.some((b) => b.id === 'estimation'), 'record et trophée de Juste estimation');
 
 if (failures) { console.error(`\n${failures} échec(s)`); process.exit(1); }
-console.log('OK — Rapporteur et Mission robot');
+console.log('OK — Rapporteur, Mission robot et Juste estimation');
