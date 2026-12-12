@@ -380,7 +380,8 @@ export function sceneBg(id) {
 // ================================================================== 6e
 
 // Un angle de `deg` degrés, avec un arc. Option : rapporteur posé dessus (double graduation).
-export function angle(deg, rot = 0, protractor = false) {
+// `ghost` : côté attendu, en pointillés (correction du jeu Rapporteur).
+export function angle(deg, rot = 0, protractor = false, ghost = null) {
   const r = Math.PI / 180, cx = 150, cy = 150, L = 120;
   const pt = (a, len) => [cx + len * Math.cos((rot + a) * r), cy - len * Math.sin((rot + a) * r)].map((v) => Math.round(v * 10) / 10);
   let s = '';
@@ -400,6 +401,7 @@ export function angle(deg, rot = 0, protractor = false) {
     const [qx, qy] = pt(0, 16), [wx, wy] = pt(90, 16), [zx, zy] = [qx + wx - cx, qy + wy - cy];
     s += `<polyline points="${qx},${qy} ${zx},${zy} ${wx},${wy}" class="ang-arc"/>`;
   } else s += `<path d="M${sx} ${sy} A26 26 0 ${deg > 180 ? 1 : 0} 0 ${ex} ${ey}" class="ang-arc"/>`;
+  if (ghost !== null) { const [gx, gy] = pt(ghost, L); s += `<line x1="${cx}" y1="${cy}" x2="${gx}" y2="${gy}" class="ang-ghost"/>`; }
   s += `<polyline points="${ax},${ay} ${cx},${cy} ${bx},${by}" class="ang"/><circle cx="${cx}" cy="${cy}" r="4" class="ang-pt"/>`;
   return `<svg class="vis angle-vis" viewBox="0 ${protractor ? 20 : 10} 300 ${protractor ? 150 : 160}" role="img" aria-label="angle">${s}</svg>`;
 }
@@ -474,4 +476,21 @@ export function symGrid(w, h, axis, P, marks) {
 export function table(head, rows) {
   return `<div class="table-wrap"><table class="vis data-table">${head.length ? `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` : ''}
     <tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+// Grille de la Mission robot, vue de dessus : rochers, cristal, robot (orienté) et trace du chemin.
+export function robotGrid(grid, pos, trail = [], crash = null) {
+  const C = 50, n = grid.size;
+  let s = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) s += `<rect x="${x * C}" y="${y * C}" width="${C}" height="${C}" class="rb-cell"/>`;
+  for (const k of grid.rocks) { const [x, y] = k.split(',').map(Number); s += `<text x="${x * C + C / 2}" y="${y * C + C / 2 + 11}" class="rb-emoji">🪨</text>`; }
+  s += `<text x="${grid.target.x * C + C / 2}" y="${grid.target.y * C + C / 2 + 11}" class="rb-emoji">💎</text>`;
+  if (trail.length > 1) s += `<polyline points="${trail.map((p) => `${p.x * C + C / 2},${p.y * C + C / 2}`).join(' ')}" class="rb-trail"/>`;
+  if (crash) s += `<text x="${crash.x * C + C / 2}" y="${crash.y * C + C / 2 + 11}" class="rb-emoji">💥</text>`;
+  const cx = pos.x * C + C / 2, cy = pos.y * C + C / 2;
+  s += `<g class="rb-bot" transform="translate(${cx} ${cy}) rotate(${pos.d * 90})">
+    <rect x="-15" y="-13" width="30" height="28" rx="7" class="rb-body"/><path d="M-9 -13 L0 -24 L9 -13 Z" class="rb-nose"/>
+    <circle cx="-6" cy="-3" r="4" fill="#fff"/><circle cx="6" cy="-3" r="4" fill="#fff"/>
+    <circle cx="-6" cy="-4" r="2" fill="#23204a"/><circle cx="6" cy="-4" r="2" fill="#23204a"/></g>`;
+  return `<svg class="vis robot-grid" viewBox="-4 -4 ${n * C + 8} ${n * C + 8}" role="img" aria-label="grille du robot">${s}</svg>`;
 }

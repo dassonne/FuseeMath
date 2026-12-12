@@ -1,1 +1,1 @@
-{"type":"module","private":true,"name":"fusee-maths","scripts":{"test":"node tests/generators.test.mjs && node tests/store.test.mjs"}}
+{"type":"module","private":true,"name":"fusee-maths","scripts":{"test":"node tests/generators.test.mjs && node tests/store.test.mjs && node tests/games6.test.mjs"}}

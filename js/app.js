@@ -1,7 +1,8 @@
 import { PLANETS, GRADES, planetsFor, skillsOfGrade, buildMission, buildFlash, VIRGULE_SKILLS, NUM_MAX, TABLES_BY_LEVEL, tablesQuestion, factKey, answerTiles } from './skills.js';
 import { MEMORY6_PAIRS } from './skills6.js';
+import { PROTRACTOR, protractorRounds, protractorPoints, ROBOT, robotGrid as makeRobotGrid, runProgram, shortest, robotPoints, COMMANDS, cheer } from './games6.js';
 import * as Store from './store.js';
-import { rocket, planet, numberLine, fraction, hero, heroHead, monster, sceneBg, sceneColors } from './visuals.js';
+import { rocket, planet, numberLine, fraction, hero, heroHead, monster, sceneBg, sceneColors, angle, robotGrid } from './visuals.js';
 import { pick, shuffle, sample, escapeHtml, fmt, fractionWords, fracHtml, todayStr } from './util.js';
 import { storageRisks, protectStorage, isProtected, RISK_TEXT } from './safety.js';
 
@@ -224,7 +225,9 @@ function renderHome() {
       <div class="defis">${is6e() ? `
         <button data-arcade="virgule"><span>🔟</span><b>Défi virgule</b><small>12 calculs · 3 min</small><small class="rec">${state.records.virgule ? `Record : ${state.records.virgule}/12` : 'Pas encore de record'}</small></button>
         <button data-arcade="tables"><span>✖️</span><b>Défi tables</b><small>1 minute · objectif ${Store.TABLES_CHALLENGE.goal}</small><small class="rec">${state.records.tables ? `Record : ${state.records.tables}` : 'Pas encore de record'}</small></button>
-        <button data-arcade="memory6"><span>🃏</span><b>Memory</b><small>des écritures</small><small class="rec">${state.records.memory6 ? `Record : ${state.records.memory6} coups` : 'Pas encore de record'}</small></button>` : `
+        <button data-arcade="memory6"><span>🃏</span><b>Memory</b><small>des écritures</small><small class="rec">${state.records.memory6 ? `Record : ${state.records.memory6} coups` : 'Pas encore de record'}</small></button>
+        <button data-arcade="rapporteur"><span>📐</span><b>Rapporteur</b><small>estimer les angles</small><small class="rec">${state.records.rapporteur ? `Record : ${state.records.rapporteur}/${PROTRACTOR.rounds * 3}` : 'Pas encore de record'}</small></button>
+        <button data-arcade="robot"><span>🤖</span><b>Mission robot</b><small>programmer le rover</small><small class="rec">${state.records.robot ? `Record : ${state.records.robot}/${ROBOT.rounds * 3}` : 'Pas encore de record'}</small></button>` : `
         <button data-arcade="flash"><span>⚡</span><b>Défi éclair</b><small>12 calculs · 3 min</small><small class="rec">${state.records.flash ? `Record : ${state.records.flash}/12` : 'Pas encore de record'}</small></button>
         <button data-arcade="tables"><span>✖️</span><b>Défi tables</b><small>1 minute · objectif ${Store.TABLES_CHALLENGE.goal}</small><small class="rec">${state.records.tables ? `Record : ${state.records.tables}` : 'Pas encore de record'}</small></button>
         <button data-arcade="memory" ${memoryOpen() ? '' : 'disabled'}><span>🃏</span><b>Memory</b><small>des fractions</small><small class="rec">${!memoryOpen() ? '🔒 Numéris niveau 2' : state.records.memory ? `Record : ${state.records.memory} coups` : 'Pas encore de record'}</small></button>`}
@@ -236,7 +239,8 @@ function renderHome() {
     if (id) renderMap(id); else startMission(null, 'normal');
   }));
   app.querySelectorAll('[data-arcade]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.arcade.startsWith('memory')) renderMemory(b.dataset.arcade); else startArcade(b.dataset.arcade);
+    const a = b.dataset.arcade;
+    if (a.startsWith('memory')) renderMemory(a); else if (a === 'rapporteur') startProtractor(); else if (a === 'robot') startRobot(); else startArcade(a);
   }));
   app.querySelector('#switch-player').addEventListener('click', renderPlayers);
   app.querySelector('#resume-mission')?.addEventListener('click', resumeMission);
@@ -357,7 +361,7 @@ function renderMemory(game = 'memory') {
     <main class="memory-wrap">
       <p class="mem-help">${six ? 'Retourne deux cartes : associe deux écritures du même nombre (fraction, décimal, pourcentage).' : 'Retourne deux cartes : associe chaque dessin à sa fraction.'}</p>
       <div class="memory">${cards.map((c, i) => `<button class="mem-card" data-i="${i}" aria-label="carte"><div class="mem-back">?</div><div class="mem-face">${c.face}</div></button>`).join('')}</div>
-    </main>`, 'mission');
+    </main>`, 'space');
   const els = [...app.querySelectorAll('.mem-card')];
   els.forEach((el) => el.addEventListener('click', () => {
     const i = Number(el.dataset.i);
@@ -399,6 +403,185 @@ function memoryResult(moves, pairs, game = 'memory') {
       </div>
     </main>`, 'space');
   app.querySelector('#again').addEventListener('click', () => renderMemory(game));
+}
+
+// ------------------------------------------------------------------ Jeux de 6e : Rapporteur et Mission robot
+let game = null; // partie en cours (accès de test : window.__game)
+const pts = (n) => `${n} point${n > 1 ? 's' : ''}`;
+const starsOf = (n) => (n ? '⭐'.repeat(n) : '—');
+
+// Rapporteur : estimer un angle dessiné, ou construire un angle donné, sans instrument.
+function startProtractor() {
+  game = { kind: 'rapporteur', rounds: protractorRounds(), idx: 0, score: 0 };
+  renderProtractor();
+}
+
+function renderProtractor() {
+  const r = game.rounds[game.idx], build = r.mode === 'build';
+  let v = 90;
+  screen(`
+    <header class="mission-top"><button class="close" data-go="home" aria-label="quitter">✕</button>
+      <div class="progress"><span>📐 Manche ${game.idx + 1}/${game.rounds.length}</span><span>${pts(game.score)}</span></div></header>
+    <main class="game6">
+      <div class="q-card">
+        <p class="g6-prompt">${build ? `Construis un angle de <b>${r.deg}°</b> en faisant tourner le côté.` : 'Estime la mesure de cet angle, à l\'œil.'}</p>
+        <div class="g6-vis" id="pvis">${angle(build ? v : r.deg, r.rot)}</div>
+        ${build ? '' : `<div class="g6-value" id="pval">${v}°</div>`}
+        <div class="g6-slider">
+          <button class="btn" data-step="-1" aria-label="moins un degré">−</button>
+          <input type="range" id="pdeg" min="0" max="180" step="1" value="${v}" aria-label="${build ? 'ouverture de l\'angle' : 'ta mesure'}">
+          <button class="btn" data-step="1" aria-label="plus un degré">+</button>
+        </div>
+        <button class="btn primary big" id="pok">Valider ✓</button>
+        <div id="pfb"></div>
+      </div>
+    </main>`, 'space');
+  const input = app.querySelector('#pdeg');
+  const set = (x) => {
+    v = Math.max(0, Math.min(180, x)); input.value = v;
+    if (build) app.querySelector('#pvis').innerHTML = angle(v, 0);
+    else app.querySelector('#pval').textContent = `${v}°`;
+  };
+  input.addEventListener('input', () => set(Number(input.value)));
+  app.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => set(v + Number(b.dataset.step))));
+  app.querySelector('#pok').addEventListener('click', () => {
+    const diff = Math.abs(v - r.deg), n = protractorPoints(diff);
+    game.score += n;
+    if (n >= 2) sfx.good(); else sfx.bad();
+    app.querySelectorAll('.g6-slider button, #pdeg, #pok').forEach((e) => { e.disabled = true; });
+    // Correction : le rapporteur posé sur l'angle, et le côté attendu en pointillés.
+    app.querySelector('#pvis').innerHTML = build ? angle(v, 0, true, r.deg) : angle(r.deg, r.rot, true);
+    const msg = build ? `Ton angle mesure <b>${v}°</b> : écart de ${diff}°.` : `Cet angle mesure <b>${r.deg}°</b>. Tu as dit ${v}° : écart de ${diff}°.`;
+    const last = game.idx === game.rounds.length - 1;
+    app.querySelector('#pfb').innerHTML = `<div class="feedback ${n >= 2 ? 'good-soft' : 'hint'}"><p>${n === 3 ? cheer() + ' ' : ''}${msg}</p><p class="g6-pts">${starsOf(n)} +${pts(n)}</p>
+      <button class="btn primary" id="pnext">${last ? 'Voir mon score' : 'Manche suivante ▶'}</button></div>`;
+    app.querySelector('.progress span:last-child').textContent = pts(game.score);
+    app.querySelector('#pnext').addEventListener('click', () => {
+      if (last) return gameResult('rapporteur', game.score, game.rounds.length * 3, PROTRACTOR.goal);
+      game.idx++; renderProtractor();
+    });
+  });
+}
+
+// Mission robot : assembler des cartes d'instructions pour amener le rover jusqu'au cristal.
+function startRobot() {
+  game = { kind: 'robot', round: 0, score: 0 };
+  newRobotRound();
+}
+
+function newRobotRound() {
+  Object.assign(game, { grid: makeRobotGrid(game.round), program: [], fails: 0, running: false, solution: false });
+  renderRobot();
+}
+
+function renderRobot(view = null) {
+  const g = game.grid;
+  const pos = view ? view.pos : g.start;
+  screen(`
+    <header class="mission-top"><button class="close" data-go="home" aria-label="quitter">✕</button>
+      <div class="progress"><span>🤖 Mission ${game.round + 1}/${ROBOT.rounds}</span><span>${pts(game.score)}</span></div></header>
+    <main class="game6">
+      <div class="q-card">
+        <p class="g6-prompt">Programme le rover pour qu'il s'arrête sur le cristal 💎 sans toucher les rochers ni sortir de la grille.</p>
+        <div class="g6-vis" id="rvis">${robotGrid(g, pos, view ? view.trail : [], view ? view.crash : null)}</div>
+        <p class="g6-small">Le rover tourne sur place, vers sa gauche ou sa droite (son nez montre où il va).</p>
+        <ol class="prog-line" id="rprog" aria-label="programme"></ol>
+        <div class="cmd-row">
+          <button class="cmd" data-cmd="F">↑<small>${COMMANDS.F}</small></button>
+          <button class="cmd" data-cmd="L">↺<small>${COMMANDS.L}</small></button>
+          <button class="cmd" data-cmd="R">↻<small>${COMMANDS.R}</small></button>
+        </div>
+        <div class="row-btns center">
+          <button class="btn" id="rdel">⌫ Effacer</button>
+          <button class="btn primary big" id="rgo">▶ Lancer</button>
+        </div>
+        <div id="rfb"></div>
+      </div>
+    </main>`, 'space');
+  const drawProg = () => {
+    app.querySelector('#rprog').innerHTML = game.program.length
+      ? game.program.map((c, i) => `<li><button data-del="${i}" aria-label="retirer ${COMMANDS[c]}">${{ F: '↑', L: '↺', R: '↻' }[c]}</button></li>`).join('')
+      : '<li class="empty">Touche les cartes ci-dessous pour écrire le programme.</li>';
+    app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { if (!game.running) { game.program.splice(Number(b.dataset.del), 1); drawProg(); } }));
+  };
+  drawProg();
+  app.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => {
+    if (game.running || game.program.length >= g.maxLength) return;
+    game.program.push(b.dataset.cmd); drawProg();
+  }));
+  app.querySelector('#rdel').addEventListener('click', () => { if (!game.running) { game.program.pop(); drawProg(); } });
+  app.querySelector('#rgo').addEventListener('click', () => { if (!game.running && game.program.length) runRobot(); });
+}
+
+function runRobot() {
+  const g = game.grid, res = runProgram(g, game.program);
+  game.running = true;
+  app.querySelectorAll('.cmd, #rdel, #rgo').forEach((e) => { e.disabled = true; });
+  let i = 0;
+  const step = () => {
+    const vis = app.querySelector('#rvis');
+    if (!vis) return; // écran quitté
+    const crash = i === res.path.length - 1 && (res.status === 'wall' || res.status === 'rock') ? res.at : null;
+    vis.innerHTML = robotGrid(g, res.path[i], res.path.slice(0, i + 1), crash);
+    app.querySelectorAll('#rprog li').forEach((li, k) => li.classList.toggle('on', k === i - 1));
+    if (i < res.path.length - 1) { i++; setTimeout(step, 380); return; }
+    setTimeout(() => robotOutcome(res), 300);
+  };
+  step();
+}
+
+function robotOutcome(res) {
+  const g = game.grid, fb = app.querySelector('#rfb');
+  if (!fb) return;
+  const last = game.round === ROBOT.rounds - 1;
+  const nextLabel = last ? 'Voir mon score' : 'Mission suivante ▶';
+  if (res.status === 'ok') {
+    const n = robotPoints(game.fails, !game.solution); // solution montrée : pas de point
+    game.score += n; sfx.good();
+    const best = game.program.length === g.best ? ' C\'est le programme le plus court possible ! 🏅' : ` (le plus court possible : ${g.best} instructions)`;
+    const text = game.solution ? 'Voici une solution. Observe-la bien pour la prochaine mission !' : `${cheer()} Cristal récupéré en ${game.program.length} instructions.${best}`;
+    fb.innerHTML = `<div class="feedback good-soft"><p>${text}</p><p class="g6-pts">${starsOf(n)} +${pts(n)}</p>
+      <button class="btn primary" id="rnext">${nextLabel}</button></div>`;
+    app.querySelector('.progress span:last-child').textContent = pts(game.score);
+  } else {
+    game.fails++; sfx.bad();
+    const why = { wall: 'Le rover est sorti de la grille !', rock: 'Boum ! Le rover a heurté un rocher.', short: 'Le rover s\'est arrêté avant le cristal.' }[res.status];
+    fb.innerHTML = `<div class="feedback hint"><p>${why} Corrige ton programme et relance-le.</p>
+      <div class="row-btns center"><button class="btn primary" id="rretry">Réessayer</button>${game.fails >= 3 ? '<button class="btn" id="rsol">Voir une solution</button>' : ''}</div></div>`;
+    app.querySelector('#rretry').addEventListener('click', () => { game.running = false; renderRobot(); });
+    app.querySelector('#rsol')?.addEventListener('click', () => {
+      game.program = shortest(g); game.solution = true;
+      renderRobot(); runRobot();
+    });
+  }
+  app.querySelector('#rnext')?.addEventListener('click', () => {
+    if (last) return gameResult('robot', game.score, ROBOT.rounds * 3, ROBOT.goal);
+    game.round++; newRobotRound();
+  });
+}
+
+function gameResult(kind, score, total, goal) {
+  const out = Store.finishArcade(state, { game: kind, score, total });
+  persist();
+  protectStorage();
+  game = null;
+  const won = score >= goal;
+  if (won) sfx.win(); else sfx.bad();
+  const icon = kind === 'robot' ? '🤖' : '📐';
+  screen(`
+    <main class="result">
+      <h2>${won ? 'Défi réussi !' : 'Bien essayé !'}</h2>
+      <div class="g6-trophy">${icon}</div>
+      <p>Tu as marqué <b>${score} points</b> sur ${total}. ${won ? '' : `L'objectif est ${goal} : tu vas y arriver !`}</p>
+      <div class="big-stars">${[1, 2, 3].map((i) => `<span class="${i <= out.stars ? 'on' : ''}" style="animation-delay:${i * 0.25}s">★</span>`).join('')}</div>
+      ${out.record && out.prev ? `<div class="banner level">🏆 Nouveau record ! (avant : ${out.prev})</div>` : ''}
+      ${arcadeBanners(out)}
+      <div class="result-actions">
+        <button class="btn primary big" id="again">Rejouer ${icon}</button>
+        <button class="btn" data-go="home">Retour à la carte</button>
+      </div>
+    </main>`, 'space');
+  app.querySelector('#again').addEventListener('click', () => (kind === 'robot' ? startRobot() : startProtractor()));
 }
 
 const arcadeBanners = (out) => `
@@ -1227,6 +1410,7 @@ if (canSpeak) speechSynthesis.getVoices();
 if (new URLSearchParams(location.search).has('debug')) {
   window.__mission = () => mission;
   window.__state = () => state;
+  window.__game = () => game;
 }
 
 if (Store.profiles().length >= 2 && !wasChosen()) renderPlayers(); else renderHome();

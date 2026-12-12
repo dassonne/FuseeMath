@@ -613,3 +613,34 @@ table.month { border-collapse: collapse; font-weight: 700; font-variant-numeric:
 .note-light { margin: -4px 0 0; font-size: .85em; color: #cfcaff; }
 .parent-player { font-size: .9em; display: flex; align-items: center; gap: 6px; }
 .parent-player select { font: inherit; padding: 4px 8px; border-radius: 10px; border: 2px solid var(--line); }
+
+/* Jeux de 6e : Rapporteur et Mission robot */
+.game6 { max-width: 560px; margin: 0 auto; padding: 0 12px 24px; }
+.game6 .q-card { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.g6-prompt { margin: 0; font-size: 1.15em; font-weight: 700; }
+.g6-small { margin: 0; font-size: .85em; color: var(--muted); }
+.g6-vis { width: 100%; display: flex; justify-content: center; }
+.g6-vis .angle-vis { width: 100%; max-width: 360px; }
+.g6-value { font-size: 2.2em; font-weight: 800; color: var(--primary); }
+.g6-slider { display: flex; align-items: center; gap: 10px; width: 100%; }
+.g6-slider input { flex: 1; height: 44px; accent-color: var(--primary); }
+.g6-slider .btn { min-width: 48px; font-size: 1.4em; padding: .2em .5em; }
+.g6-pts { font-weight: 800; margin: 6px 0; }
+.g6-trophy { font-size: 5em; line-height: 1; }
+.feedback.good-soft { background: #eaf8ef; border: 2px solid var(--good); padding: 12px 14px; }
+.ang-ghost { stroke: var(--good); stroke-width: 4; stroke-dasharray: 8 6; stroke-linecap: round; }
+.robot-grid { width: 100%; max-width: 330px; }
+.rb-cell { fill: #f3f0ff; stroke: #d9d3f5; stroke-width: 1.5; }
+.rb-emoji { font-size: 30px; text-anchor: middle; }
+.rb-trail { fill: none; stroke: var(--primary); stroke-width: 4; stroke-dasharray: 2 7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.rb-body { fill: #4d8dff; stroke: #23204a; stroke-width: 2.5; }
+.rb-nose { fill: #ffb020; stroke: #23204a; stroke-width: 2.5; stroke-linejoin: round; }
+.prog-line { list-style: none; margin: 0; padding: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 54px; width: 100%; box-sizing: border-box; background: #faf9ff; border: 2px dashed var(--line); border-radius: 14px; }
+.prog-line li button { width: 42px; height: 42px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-size: 1.3em; font-weight: 800; color: var(--ink); }
+.prog-line li.on button { border-color: var(--primary); background: #fff2d9; }
+.prog-line li.empty { color: var(--muted); font-size: .85em; align-self: center; }
+.cmd-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.cmd { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px; border: 0; background: #efeafe; box-shadow: 0 4px 0 #d3cbf2; font-size: 1.6em; color: var(--ink); }
+.cmd small { font-size: .45em; font-weight: 700; }
+.cmd:disabled, .g6-slider :disabled { opacity: .5; }
+.row-btns.center { justify-content: center; }

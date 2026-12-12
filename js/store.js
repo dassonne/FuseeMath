@@ -1,6 +1,7 @@
 // Progression sauvegardée sur l'appareil (localStorage), sans compte ni serveur.
 import { PLANETS, planetsFor, factKey } from './skills.js';
 import { todayStr, dayStr } from './util.js';
+import { PROTRACTOR, ROBOT } from './games6.js';
 
 const KEY = 'fusee-maths-v1'; // ancienne sauvegarde (un seul joueur), reprise au premier lancement
 const MISSION_KEY = 'fusee-maths-mission';
@@ -60,6 +61,8 @@ export const BADGES = [
   { id: 'virgule', grade: '6e', icon: '🔟', name: 'As de la virgule', desc: `Réussis ${FLASH.toWin} calculs au Défi virgule`, test: (s) => s.records.virgule >= FLASH.toWin },
   { id: 'tables8', icon: '✖️', name: 'As des tables', desc: `Trouve ${TABLES_CHALLENGE.goal} résultats de tables en 1 minute`, test: (s) => s.records.tables >= TABLES_CHALLENGE.goal },
   { id: 'memory', grade: 'ce1', icon: '🃏', name: 'Bonne mémoire', desc: 'Termine un memory des fractions', test: (s) => s.records.memory > 0 },
+  { id: 'rapporteur', grade: '6e', icon: '📐', name: 'Œil de lynx', desc: `Marque ${PROTRACTOR.goal} points au Rapporteur`, test: (s) => s.records.rapporteur >= PROTRACTOR.goal },
+  { id: 'robot', grade: '6e', icon: '🤖', name: 'Programmeur', desc: `Marque ${ROBOT.goal} points en Mission robot`, test: (s) => s.records.robot >= ROBOT.goal },
   { id: 'memory6', grade: '6e', icon: '🃏', name: 'Mille écritures', desc: 'Termine un memory des écritures', test: (s) => s.records.memory6 > 0 },
   { id: 'explorateur', icon: '🧭', name: 'Explorateur', desc: 'Termine 10 missions', test: (s) => s.missions >= 10 },
   { id: 'serie3', icon: '🔥', name: 'Régulier', desc: 'Joue 3 jours de suite', test: (s) => s.bestStreak >= 3 },
@@ -82,7 +85,7 @@ function defaults() {
     review: [], // notions ratées récemment, reproposées en priorité
     aliens: [], // aliens capturés (album)
     facts: {}, // faits des tables : '7x8' -> { box: 0..4, seen } (récupération espacée)
-    records: { flash: 0, tables: 0, memory: 0, virgule: 0, memory6: 0 }, // meilleurs scores des défis (memory : moins de coups)
+    records: { flash: 0, tables: 0, memory: 0, virgule: 0, memory6: 0, rapporteur: 0, robot: 0 }, // meilleurs scores des défis (memory : moins de coups)
     badges: [], history: [], lastDay: null, streak: 0, bestStreak: 0,
     daily: { date: null, count: 0 }, goalsMet: 0,
     sound: true, autoSpeak: false, tables: null, flashTimer: true, answerMode: 'tiles',
@@ -213,7 +216,7 @@ export function recordFact(state, fact, ok) {
 }
 
 // Jeux bonus (défis et memory) : étoiles, records, objectif du jour, sans changer les niveaux.
-// g = { game: 'flash' | 'tables' | 'memory' | 'virgule' | 'memory6', score, total }
+// g = { game: 'flash' | 'tables' | 'memory' | 'virgule' | 'memory6' | 'rapporteur' | 'robot', score, total }
 export function finishArcade(state, g) {
   const starsBefore = state.stars;
   const today = todayStr();
@@ -224,7 +227,7 @@ export function finishArcade(state, g) {
     stars = g.score <= g.total + 3 ? 3 : g.score <= g.total * 2 ? 2 : 1;
   } else {
     record = g.score > prev;
-    const goal = g.game === 'tables' ? TABLES_CHALLENGE.goal : FLASH.toWin;
+    const goal = { tables: TABLES_CHALLENGE.goal, rapporteur: PROTRACTOR.goal, robot: ROBOT.goal }[g.game] || FLASH.toWin;
     stars = g.score >= goal ? 3 : g.score >= goal / 2 ? 2 : 1;
     if (g.game === 'flash' && g.score >= FLASH.toWin) state.flashWins++;
   }
