@@ -1,8 +1,8 @@
-# 🚀 Fusée Maths — CE1
+# 🚀 Fusée Maths — CE1 et 6e
 
-Une application web ludique pour s'entraîner aux maths du CE1, sur téléphone, tablette ou ordinateur.
+Une application web ludique pour s'entraîner aux maths du CE1 ou de la 6e, sur téléphone, tablette ou ordinateur. La classe se choisit au premier lancement (et se change dans l'espace parents, sans rien perdre).
 
-L'enfant pilote une fusée et explore 5 planètes, une par domaine du programme :
+L'enfant pilote une fusée et explore les planètes de sa classe, une par domaine du programme (5 en CE1, 6 en 6e) :
 
 Inspiré de MathHero :
 - **Carte d'aventure** pour chaque planète : un chemin de 20 étapes (5 niveaux de 3 étapes + 1 boss), avec jusqu'à 3 étoiles par étape. On peut rejouer une étape pour améliorer ses étoiles.
@@ -16,7 +16,20 @@ Inspiré de MathHero :
 | 🟣 **Géomia** | Mesures & géométrie | monnaie, règle graduée, unités (m, cm, kg, g), figures, solides, quadrillage, angle droit |
 | 🩵 **Chronos** | Le temps | lire l'heure, trouver la bonne horloge, durées, estimer des durées, jours et mois, lire un calendrier, 1 h = 60 min… |
 
-### Programme 2025 et livret d'accompagnement CE1 (éduscol)
+### 6e : programme 2025 (« Exemples de réussite », éduscol)
+
+| Planète | Domaine | Exemples de notions |
+|---|---|---|
+| 🟡 **Décimalia** | Entiers et décimaux | chiffre des centièmes ≠ nombre de centièmes, milliards, comparer et ranger (2,5 / 2,45), demi-droite graduée, arrondir (1/3 ≈ 0,33, π ≈ 3,14), encadrer, × 0,1 et ÷ 10, produit de décimaux, ordre de grandeur, division décimale, division euclidienne (bouquets, bus) |
+| 🩷 **Fractionis** | Fractions et pourcentages | fraction-quotient (3/4 = 0,75), égalités à trou (7 × … = 3), fractions égales, demi-droite, comparer, nombres mixtes, 2/5 de 60, additionner, pourcentages |
+| 🟢 **Algébra** | Problèmes et proportionnalité | schémas en barres (primes d'or, d'argent, de bronze), reconnaître la proportionnalité, retour à l'unité, tableaux, motifs d'allumettes, échelles, deux nombres inconnus |
+| 🟣 **Géométra** | Géométrie | angles (nature, rapporteur, somme dans un triangle, isocèle, équilatéral), rayon/diamètre/corde, cercle et disque, bissectrice, angles opposés et supplémentaires, symétrie axiale, assemblages de cubes |
+| 🔵 **Mesuria** | Grandeurs et mesures | conversions de longueurs et d'aires, périmètre et aire, périmètre du disque, volume en cm³, horaires et durées (0,75 h = 45 min) |
+| 🩵 **Robotix** | Données, probabilités, algorithmique | échelle de probabilité, sacs de billes et dés, lire un tableau (covoiturage), programmes de calcul, déplacements d'un rover, suites, programme qui dessine un carré |
+
+Réponses décimales au pavé numérique (touche virgule) ou en 4 tuiles avec des pièges typiques (virgule décalée, ±1 dixième). Défis de 6e : **Défi virgule** (12 calculs décimaux en 3 minutes), **Défi tables**, **Memory des écritures** (1/4 ↔ 0,25 ↔ 25 %).
+
+### CE1 : programme 2025 et livret d'accompagnement (éduscol)
 
 Les contenus suivent le programme de mathématiques 2025 et les quatre séquences du livret d'accompagnement CE1 :
 
@@ -62,7 +75,8 @@ python3 -m http.server 8000   # puis ouvrir http://localhost:8000
 npm test                      # vérifie les exercices générés, la sauvegarde et la reprise de mission
 ```
 
-- `js/skills.js` : générateurs d'exercices (pour ajouter une notion, ajouter un objet dans la liste de la planète)
+- `js/skills.js` : classes, planètes et générateurs d'exercices du CE1 (pour ajouter une notion, ajouter un objet dans la liste de la planète)
+- `js/skills6.js` : générateurs d'exercices de 6e
 - `js/store.js` : progression, étoiles, trophées
 - `js/app.js` : écrans et interactions
 - `js/visuals.js` : illustrations SVG

@@ -11,7 +11,8 @@
 // Chaque générateur renvoie une question :
 //   { prompt, say?, visual?, type, answer, choices?, items?, line?, suffix?, hint, explain }
 // type : 'numpad' | 'choice' | 'order' | 'line'
-import { rand, pick, chance, shuffle, sample, numChoices, fmt, toWords, NAMES, fractionWords, fracHtml } from './util.js';
+import { rand, pick, chance, shuffle, sample, numChoices, fmt, dec, toWords, NAMES, fractionWords, fracHtml } from './util.js';
+import { SKILLS_6E, VIRGULE_SKILLS } from './skills6.js';
 import * as V from './visuals.js';
 
 // Étendue des nombres (numération) et des calculs, par niveau.
@@ -43,13 +44,26 @@ export function multHint(a, b) {
   return `${x} fois ${y}, c'est 5 fois ${y} (${5 * y}) plus ${x - 5} fois ${y} (${(x - 5) * y}).`;
 }
 
-export const PLANETS = [
-  { id: 'nombres', name: 'Numéris', theme: 'Nombres', emoji: '🔢', colors: ['#ffd27a', '#e07b1f'], ring: false },
-  { id: 'calcul', name: 'Calculo', theme: 'Calcul', emoji: '➕', colors: ['#8be0ff', '#2962d9'], ring: true },
-  { id: 'problemes', name: 'Problémia', theme: 'Problèmes', emoji: '🧩', colors: ['#b8f28b', '#2a9d4b'], ring: false },
-  { id: 'grandeurs', name: 'Géomia', theme: 'Mesures & formes', emoji: '📐', colors: ['#f4a6ff', '#8a2be2'], ring: true },
-  { id: 'temps', name: 'Chronos', theme: 'Le temps', emoji: '⏰', colors: ['#9ff3e6', '#13867a'], ring: false },
+// Classes proposées : chacune a ses planètes, sa progression et ses défis.
+export const GRADES = [
+  { id: 'ce1', name: 'CE1' },
+  { id: '6e', name: '6e' },
 ];
+
+export const PLANETS = [
+  { id: 'nombres', grade: 'ce1', name: 'Numéris', theme: 'Nombres', emoji: '🔢', colors: ['#ffd27a', '#e07b1f'], ring: false },
+  { id: 'calcul', grade: 'ce1', name: 'Calculo', theme: 'Calcul', emoji: '➕', colors: ['#8be0ff', '#2962d9'], ring: true },
+  { id: 'problemes', grade: 'ce1', name: 'Problémia', theme: 'Problèmes', emoji: '🧩', colors: ['#b8f28b', '#2a9d4b'], ring: false },
+  { id: 'grandeurs', grade: 'ce1', name: 'Géomia', theme: 'Mesures & formes', emoji: '📐', colors: ['#f4a6ff', '#8a2be2'], ring: true },
+  { id: 'temps', grade: 'ce1', name: 'Chronos', theme: 'Le temps', emoji: '⏰', colors: ['#9ff3e6', '#13867a'], ring: false },
+  { id: 'decimaux', grade: '6e', name: 'Décimalia', theme: 'Entiers & décimaux', emoji: '🔟', colors: ['#ffe08a', '#d98a00'], ring: true },
+  { id: 'fractions', grade: '6e', name: 'Fractionis', theme: 'Fractions & %', emoji: '🍕', colors: ['#ffb0a8', '#d6336c'], ring: false },
+  { id: 'algebre', grade: '6e', name: 'Algébra', theme: 'Problèmes & proportions', emoji: '🧩', colors: ['#b8f28b', '#2a9d4b'], ring: true },
+  { id: 'geometrie', grade: '6e', name: 'Géométra', theme: 'Géométrie', emoji: '📐', colors: ['#f4a6ff', '#8a2be2'], ring: false },
+  { id: 'mesures', grade: '6e', name: 'Mesuria', theme: 'Mesures & durées', emoji: '📏', colors: ['#8be0ff', '#2962d9'], ring: true },
+  { id: 'donnees', grade: '6e', name: 'Robotix', theme: 'Données, probas & algo', emoji: '🤖', colors: ['#9ff3e6', '#13867a'], ring: false },
+];
+export const planetsFor = (grade) => PLANETS.filter((p) => p.grade === (grade || 'ce1'));
 
 // « de » ou « d' » devant une voyelle : « d'autocollants », « d'œufs ».
 const de = (word) => (/^[aeiouyéèêœh]/i.test(word) ? `d'${word}` : `de ${word}`);
@@ -166,7 +180,7 @@ const nombres = [
         prompt: `Touche la graduation du nombre <b>${fmt(target)}</b>.`, type: 'line', answer: idx,
         line: { start, step, count: 10, labels: [0, 10] },
         hint: `Chaque trait avance de ${step}. Pars de ${fmt(start)} et compte de ${step} en ${step}.`,
-        explain: `${fmt(start)} + ${idx} × ${step} = <b>${fmt(target)}</b> (le ${idx}<sup>e</sup> trait)`,
+        explain: `${fmt(start)} + ${idx} × ${step} = <b>${fmt(target)}</b> (le ${idx}<sup>${idx === 1 ? 'er' : 'e'}</sup> trait)`,
       };
     },
   },
@@ -1015,10 +1029,11 @@ const temps = [
   },
 ];
 
-const byPlanet = { nombres, calcul, problemes, grandeurs, temps };
+const byPlanet = { nombres, calcul, problemes, grandeurs, temps, ...SKILLS_6E };
 for (const [planet, list] of Object.entries(byPlanet)) for (const s of list) s.planet = planet;
 
-export const SKILLS = [...nombres, ...calcul, ...problemes, ...grandeurs, ...temps];
+export const SKILLS = Object.values(byPlanet).flat();
+export const skillsOfGrade = (grade) => planetsFor(grade).flatMap((p) => byPlanet[p.id]);
 export const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 export const skillsFor = (planetId, level) => byPlanet[planetId].filter((s) => s.minLevel <= level);
 
@@ -1027,7 +1042,7 @@ export const skillsFor = (planetId, level) => byPlanet[planetId].filter((s) => s
 export function buildMission(planetLevels, count, review = [], planetId = null, opts = {}) {
   const pool = [];
   for (const p of PLANETS) {
-    if (planetId && p.id !== planetId) continue;
+    if (planetId ? p.id !== planetId : !(p.id in planetLevels)) continue;
     const L = planetLevels[p.id];
     for (const s of skillsFor(p.id, L)) {
       const weight = s.minLevel === L ? 3 : 2;
@@ -1052,12 +1067,12 @@ export function buildMission(planetLevels, count, review = [], planetId = null, 
 // Défi éclair (boss de Calculo) : calculs rapides, comme la fluence attendue
 // en fin de CE1 (12 résultats en 3 minutes).
 const FLASH_SKILLS = ['c_add', 'c_sub', 'c_complement', 'c_tens', 'c_add9', 'c_mult', 'c_mult10'];
-export function buildFlash(level, count, opts = {}) {
-  const ids = FLASH_SKILLS.filter((id) => SKILL_BY_ID[id].minLevel <= level);
+export function buildFlash(level, count, opts = {}, skillIds = FLASH_SKILLS) {
+  const ids = skillIds.filter((id) => SKILL_BY_ID[id].minLevel <= level);
   return Array.from({ length: count }, () => { const s = SKILL_BY_ID[pick(ids)]; return { skill: s.id, level, ...s.gen(level, opts) }; });
 }
 
-export { toWords };
+export { toWords, VIRGULE_SKILLS };
 
 // Défi tables (8 résultats en 1 minute en fin de CE1), avec récupération espacée :
 // chaque fait a une « boîte » de 0 à 4 ; les faits des petites boîtes reviennent plus souvent.
@@ -1091,6 +1106,14 @@ export function tablesQuestion(level, opts = {}, facts = {}, avoid = null) {
 // Erreurs typiques : ±1, ±10 (retenue oubliée), chiffres inversés, ligne voisine de la table.
 export function answerTiles(q) {
   const a = q.answer, cands = [];
+  if (q.decimal || !Number.isInteger(a)) {
+    // Erreurs typiques sur les décimaux : virgule décalée, ±1 dixième, ±1 unité.
+    const step = Number.isInteger(dec(a * 10)) ? 0.1 : 0.01;
+    for (const v of [a * 10, a / 10, a + step, a - step, a + 1, a - 1, a * 100, a / 100, a + 2 * step, a + 10]) cands.push(dec(v, 4));
+    const pool = [...new Set(cands)].filter((v) => v >= 0 && v !== a);
+    const picked = shuffle(pool.slice(0, 4)).concat(shuffle(pool.slice(4))).slice(0, 3);
+    return shuffle([a, ...picked]);
+  }
   if (q.fact) {
     const [x, y] = q.fact;
     if (q.prompt.includes('?') && q.answer !== x * y) cands.push(a + 1, a - 1, a + 2);
@@ -1099,7 +1122,7 @@ export function answerTiles(q) {
   cands.push(a + 1, a - 1, a + 10, a - 10, a + 2);
   if (a >= 10) { const r = Number(String(a).split('').reverse().join('')); cands.push(r); }
   if (a >= 100) cands.push(a + 100, a - 100);
-  const pool = [...new Set(cands)].filter((v) => Number.isInteger(v) && v >= 0 && v !== a && v <= 1100);
+  const pool = [...new Set(cands)].filter((v) => Number.isInteger(v) && v >= 0 && v !== a && v <= Math.max(1100, a * 2));
   const picked = [];
   // Garde les deux premières erreurs « typiques » puis complète au hasard.
   for (const v of shuffle(pool.slice(0, 4)).concat(shuffle(pool.slice(4)))) if (picked.length < 3 && !picked.includes(v)) picked.push(v);

@@ -1,5 +1,5 @@
 // Progression sauvegardée sur l'appareil (localStorage), sans compte ni serveur.
-import { PLANETS, factKey } from './skills.js';
+import { PLANETS, planetsFor, factKey } from './skills.js';
 import { todayStr, dayStr } from './util.js';
 
 const KEY = 'fusee-maths-v1';
@@ -24,11 +24,21 @@ export const ALIEN_NAMES = {
   problemes: ['Énigmo', 'Questo', 'Rébus', 'Malino', 'Sphinxy'],
   grandeurs: ['Mesuro', 'Équerro', 'Géomo', 'Kilox', 'Règlo'],
   temps: ['Tic', 'Tac', 'Minuto', 'Horlox', 'Calendo'],
+  decimaux: ['Virgulo', 'Décimo', 'Centix', 'Millia', 'Arrondo'],
+  fractions: ['Tiersy', 'Quartix', 'Fractor', 'Mixto', 'Pourcento'],
+  algebre: ['Barro', 'Propor', 'Motifo', 'Échello', 'Inconnux'],
+  geometrie: ['Angly', 'Compasso', 'Symétro', 'Bissecto', 'Cubix'],
+  mesures: ['Métrix', 'Airo', 'Volumo', 'Durax', 'Pi-Pi'],
+  donnees: ['Bitou', 'Proba', 'Algo', 'Robo', 'Datax'],
 };
 export const BOSS_NAMES = {
   nombres: 'Capitaine Numéros', calcul: 'Général Éclair', problemes: 'Grand Énigmator', grandeurs: 'Reine Géométra', temps: 'Maître du Temps',
+  decimaux: 'Amiral Virgule', fractions: 'Duchesse Fraction', algebre: 'Professeur Inconnu', geometrie: 'Architecte Compas', mesures: 'Gardien de Pi', donnees: 'IA Suprême',
 };
-export const ALIEN_COLORS = { nombres: '#ff9f43', calcul: '#4d8dff', problemes: '#3ddc84', grandeurs: '#c77dff', temps: '#2ec4b6' };
+export const ALIEN_COLORS = {
+  nombres: '#ff9f43', calcul: '#4d8dff', problemes: '#3ddc84', grandeurs: '#c77dff', temps: '#2ec4b6',
+  decimaux: '#ffb020', fractions: '#ff5c8a', algebre: '#3ddc84', geometrie: '#c77dff', mesures: '#4d8dff', donnees: '#2ec4b6',
+};
 
 export const ROCKETS = [
   { id: 'rouge', color: '#ff4d4d', name: 'Rouge', stars: 0 },
@@ -42,12 +52,14 @@ export const ROCKETS = [
 export const BADGES = [
   { id: 'premier-vol', icon: '🚀', name: 'Premier décollage', desc: 'Termine ta première mission', test: (s) => s.missions >= 1 },
   { id: 'sans-faute', icon: '🎯', name: 'Sans faute', desc: 'Réussis une mission sans aucune erreur', test: (s) => s.perfect >= 1 },
-  { id: 'tour', icon: '🪐', name: 'Tour des planètes', desc: 'Fais une mission sur chaque planète', test: (s) => PLANETS.every((p) => s.planets[p.id].played > 0) },
+  { id: 'tour', icon: '🪐', name: 'Tour des planètes', desc: 'Fais une mission sur chaque planète', test: (s) => planetsFor(s.grade).every((p) => s.planets[p.id].played > 0) },
   { id: 'objectif', icon: '✅', name: 'Objectif atteint', desc: `Fais ${DAILY_GOAL} missions dans la journée`, test: (s) => s.goalsMet >= 1 },
   { id: 'boss1', icon: '⚔️', name: 'Chasseur de boss', desc: 'Bats ton premier boss', test: (s) => s.bossWins >= 1 },
-  { id: 'eclair', icon: '⚡', name: 'Éclair', desc: 'Gagne un Défi éclair (12 calculs en 3 minutes)', test: (s) => s.flashWins >= 1 },
+  { id: 'eclair', grade: 'ce1', icon: '⚡', name: 'Éclair', desc: 'Gagne un Défi éclair (12 calculs en 3 minutes)', test: (s) => s.flashWins >= 1 },
+  { id: 'virgule', grade: '6e', icon: '🔟', name: 'As de la virgule', desc: `Réussis ${FLASH.toWin} calculs au Défi virgule`, test: (s) => s.records.virgule >= FLASH.toWin },
   { id: 'tables8', icon: '✖️', name: 'As des tables', desc: `Trouve ${TABLES_CHALLENGE.goal} résultats de tables en 1 minute`, test: (s) => s.records.tables >= TABLES_CHALLENGE.goal },
-  { id: 'memory', icon: '🃏', name: 'Bonne mémoire', desc: 'Termine un memory des fractions', test: (s) => s.records.memory > 0 },
+  { id: 'memory', grade: 'ce1', icon: '🃏', name: 'Bonne mémoire', desc: 'Termine un memory des fractions', test: (s) => s.records.memory > 0 },
+  { id: 'memory6', grade: '6e', icon: '🃏', name: 'Mille écritures', desc: 'Termine un memory des écritures', test: (s) => s.records.memory6 > 0 },
   { id: 'explorateur', icon: '🧭', name: 'Explorateur', desc: 'Termine 10 missions', test: (s) => s.missions >= 10 },
   { id: 'serie3', icon: '🔥', name: 'Régulier', desc: 'Joue 3 jours de suite', test: (s) => s.bestStreak >= 3 },
   { id: 'album10', icon: '👾', name: 'Collectionneur', desc: 'Capture 10 aliens', test: (s) => s.aliens.length >= 10 },
@@ -57,19 +69,19 @@ export const BADGES = [
   { id: 'astronaute', icon: '👩‍🚀', name: 'Astronaute', desc: 'Termine 30 missions', test: (s) => s.missions >= 30 },
   { id: 'serie7', icon: '📅', name: 'Une semaine dans l\'espace', desc: 'Joue 7 jours de suite', test: (s) => s.bestStreak >= 7 },
   ...PLANETS.map((p) => ({
-    id: 'max-' + p.id, icon: '👑', name: 'Maître de ' + p.name, desc: `Bats le boss du niveau 5 sur ${p.name}`, test: (s) => s.planets[p.id].master,
+    id: 'max-' + p.id, grade: p.grade, icon: '👑', name: 'Maître de ' + p.name, desc: `Bats le boss du niveau 5 sur ${p.name}`, test: (s) => s.planets[p.id].master,
   })),
 ];
 
 function defaults() {
   return {
-    name: '', rocket: 'rouge', stars: 0, missions: 0, perfect: 0, bossWins: 0, flashWins: 0,
+    name: '', grade: 'ce1', rocket: 'rouge', stars: 0, missions: 0, perfect: 0, bossWins: 0, flashWins: 0,
     planets: Object.fromEntries(PLANETS.map((p) => [p.id, { level: 1, xp: 0, played: 0, master: false, nodes: {} }])),
     skills: {}, // id -> { attempts, firstTry, last }
     review: [], // notions ratées récemment, reproposées en priorité
     aliens: [], // aliens capturés (album)
     facts: {}, // faits des tables : '7x8' -> { box: 0..4, seen } (récupération espacée)
-    records: { flash: 0, tables: 0, memory: 0 }, // meilleurs scores des défis (memory : moins de coups)
+    records: { flash: 0, tables: 0, memory: 0, virgule: 0, memory6: 0 }, // meilleurs scores des défis (memory : moins de coups)
     badges: [], history: [], lastDay: null, streak: 0, bestStreak: 0,
     daily: { date: null, count: 0 }, goalsMet: 0,
     pin: null, sound: true, autoSpeak: false, tables: null, flashTimer: true, answerMode: 'tiles',
@@ -104,7 +116,7 @@ export function save(state) {
 }
 
 export function reset(state) {
-  const keep = { name: state.name, pin: state.pin, sound: state.sound, autoSpeak: state.autoSpeak, tables: state.tables, flashTimer: state.flashTimer, answerMode: state.answerMode };
+  const keep = { name: state.name, grade: state.grade, pin: state.pin, sound: state.sound, autoSpeak: state.autoSpeak, tables: state.tables, flashTimer: state.flashTimer, answerMode: state.answerMode };
   return { ...defaults(), ...keep };
 }
 
@@ -130,13 +142,13 @@ export function recordFact(state, fact, ok) {
 }
 
 // Jeux bonus (défis et memory) : étoiles, records, objectif du jour, sans changer les niveaux.
-// g = { game: 'flash' | 'tables' | 'memory', score, total }
+// g = { game: 'flash' | 'tables' | 'memory' | 'virgule' | 'memory6', score, total }
 export function finishArcade(state, g) {
   const starsBefore = state.stars;
   const today = todayStr();
   const prev = state.records[g.game] || 0;
   let record, stars;
-  if (g.game === 'memory') {
+  if (g.game.startsWith('memory')) {
     record = !prev || g.score < prev; // moins de coups = mieux
     stars = g.score <= g.total + 3 ? 3 : g.score <= g.total * 2 ? 2 : 1;
   } else {

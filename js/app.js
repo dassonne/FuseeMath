@@ -1,4 +1,5 @@
-import { PLANETS, SKILLS, buildMission, buildFlash, NUM_MAX, TABLES_BY_LEVEL, tablesQuestion, factKey, answerTiles } from './skills.js';
+import { PLANETS, GRADES, planetsFor, skillsOfGrade, buildMission, buildFlash, VIRGULE_SKILLS, NUM_MAX, TABLES_BY_LEVEL, tablesQuestion, factKey, answerTiles } from './skills.js';
+import { MEMORY6_PAIRS } from './skills6.js';
 import * as Store from './store.js';
 import { rocket, planet, numberLine, fraction, hero, heroHead, monster, sceneBg, sceneColors } from './visuals.js';
 import { pick, shuffle, sample, escapeHtml, fmt, fractionWords, fracHtml, todayStr } from './util.js';
@@ -11,6 +12,9 @@ let mission = null;
 const persist = () => Store.save(state);
 const rocketColor = () => (Store.ROCKETS.find((r) => r.id === state.rocket) || Store.ROCKETS[0]).color;
 const planetById = (id) => PLANETS.find((p) => p.id === id);
+const is6e = () => state.grade === '6e';
+const myPlanets = () => planetsFor(state.grade);
+const gradeName = () => (GRADES.find((g) => g.id === state.grade) || GRADES[0]).name;
 
 // ------------------------------------------------------------------ Sons & voix
 let audioCtx;
@@ -47,7 +51,8 @@ function toSpeech(html) {
     .replace(/= \?/g, 'égale combien ?').replace(/=/g, ' égale ')
     .replace(/(\d+) h (\d+)/g, '$1 heures $2').replace(/(\d+) h\b/g, '$1 heures')
     .replace(/(\d+) cm\b/g, '$1 centimètres').replace(/(\d+) km\b/g, '$1 kilomètres').replace(/(\d+) m\b/g, '$1 mètres')
-    .replace(/(\d+) kg\b/g, '$1 kilos').replace(/(\d+) g\b/g, '$1 grammes').replace(/€/g, ' euros');
+    .replace(/(\d+) kg\b/g, '$1 kilos').replace(/(\d+) g\b/g, '$1 grammes').replace(/€/g, ' euros')
+    .replace(/²/g, ' carrés').replace(/³/g, ' cubes').replace(/°/g, ' degrés').replace(/π/g, ' pi ');
 }
 
 function speak(text) {
@@ -91,13 +96,15 @@ app.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ Accueil
 function renderOnboarding() {
-  let chosen = state.rocket;
+  let chosen = state.rocket, grade = state.grade || 'ce1';
   screen(`
     <main class="onboard">
       <div class="hero-rocket">${rocket(rocketColor(), 120)}</div>
       <h1>Fusée Maths</h1>
       <p class="lead">Des aliens farceurs ont envahi les planètes des maths ! Toi seul peux les capturer. Comment t'appelles-tu, jeune astronaute ?</p>
       <input id="name" class="name-input" maxlength="20" autocomplete="off" placeholder="Ton prénom" value="${escapeHtml(state.name)}">
+      <p class="lead small">Ta classe :</p>
+      <div class="grade-pick">${GRADES.map((g) => `<button class="grade-opt ${g.id === grade ? 'on' : ''}" data-g="${g.id}">${g.name}</button>`).join('')}</div>
       <p class="lead small">Choisis ta fusée :</p>
       <div class="rocket-pick">${Store.ROCKETS.filter((r) => r.stars === 0).map((r) =>
         `<button class="rocket-opt ${r.id === chosen ? 'on' : ''}" data-r="${r.id}">${rocket(r.color, 64)}</button>`).join('')}</div>
@@ -107,10 +114,14 @@ function renderOnboarding() {
     chosen = b.dataset.r;
     app.querySelectorAll('.rocket-opt').forEach((x) => x.classList.toggle('on', x === b));
   }));
+  app.querySelectorAll('.grade-opt').forEach((b) => b.addEventListener('click', () => {
+    grade = b.dataset.g;
+    app.querySelectorAll('.grade-opt').forEach((x) => x.classList.toggle('on', x === b));
+  }));
   const go = () => {
     const input = app.querySelector('#name'), name = input.value.trim();
     if (!name) { input.focus(); input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); return; }
-    state.name = name; state.rocket = chosen; persist(); renderHome();
+    state.name = name; state.rocket = chosen; state.grade = grade; persist(); renderHome();
   };
   app.querySelector('#go').addEventListener('click', go);
   app.querySelector('#name').addEventListener('keydown', (e) => e.key === 'Enter' && go());
@@ -134,15 +145,15 @@ function renderHome() {
   if (!state.name) return renderOnboarding();
   screen(`
     <header class="top">
-      <div class="hello">${rocket(rocketColor(), 44)}<div><b>Salut ${escapeHtml(state.name)} !</b><small>${state.streak > 1 ? `🔥 ${state.streak} jours de suite` : 'Prêt pour une mission ?'}</small></div></div>
+      <div class="hello">${rocket(rocketColor(), 44)}<div><b>Salut ${escapeHtml(state.name)} !</b><small><span class="grade-chip">${gradeName()}</span> ${state.streak > 1 ? `🔥 ${state.streak} jours de suite` : 'Prêt pour une mission ?'}</small></div></div>
       <div class="star-count">⭐ ${state.stars}</div>
     </header>
     <main class="map">
       <div id="safety"></div>
       ${resumeCard()}
       ${dailyGoal()}
-      <div class="planets">
-        ${PLANETS.map((p) => {
+      <div class="planets n${myPlanets().length}">
+        ${myPlanets().map((p) => {
           const ps = state.planets[p.id];
           return `<button class="planet-card ${Store.bossReady(ps) ? 'has-boss' : ''}" data-planet="${p.id}" style="--c:${p.colors[1]}">
             ${planet(p.colors[0], p.colors[1], p.ring)}
@@ -153,10 +164,13 @@ function renderHome() {
       </div>
       <button class="btn mix" data-planet="">🌌 Mission mélange <small>un peu de tout</small></button>
       <h3 class="defis-title">Défis & jeux</h3>
-      <div class="defis">
+      <div class="defis">${is6e() ? `
+        <button data-arcade="virgule"><span>🔟</span><b>Défi virgule</b><small>12 calculs · 3 min</small><small class="rec">${state.records.virgule ? `Record : ${state.records.virgule}/12` : 'Pas encore de record'}</small></button>
+        <button data-arcade="tables"><span>✖️</span><b>Défi tables</b><small>1 minute · objectif ${Store.TABLES_CHALLENGE.goal}</small><small class="rec">${state.records.tables ? `Record : ${state.records.tables}` : 'Pas encore de record'}</small></button>
+        <button data-arcade="memory6"><span>🃏</span><b>Memory</b><small>des écritures</small><small class="rec">${state.records.memory6 ? `Record : ${state.records.memory6} coups` : 'Pas encore de record'}</small></button>` : `
         <button data-arcade="flash"><span>⚡</span><b>Défi éclair</b><small>12 calculs · 3 min</small><small class="rec">${state.records.flash ? `Record : ${state.records.flash}/12` : 'Pas encore de record'}</small></button>
         <button data-arcade="tables"><span>✖️</span><b>Défi tables</b><small>1 minute · objectif ${Store.TABLES_CHALLENGE.goal}</small><small class="rec">${state.records.tables ? `Record : ${state.records.tables}` : 'Pas encore de record'}</small></button>
-        <button data-arcade="memory" ${memoryOpen() ? '' : 'disabled'}><span>🃏</span><b>Memory</b><small>des fractions</small><small class="rec">${!memoryOpen() ? '🔒 Numéris niveau 2' : state.records.memory ? `Record : ${state.records.memory} coups` : 'Pas encore de record'}</small></button>
+        <button data-arcade="memory" ${memoryOpen() ? '' : 'disabled'}><span>🃏</span><b>Memory</b><small>des fractions</small><small class="rec">${!memoryOpen() ? '🔒 Numéris niveau 2' : state.records.memory ? `Record : ${state.records.memory} coups` : 'Pas encore de record'}</small></button>`}
       </div>
     </main>
     ${nav('home')}`, 'space');
@@ -165,7 +179,7 @@ function renderHome() {
     if (id) renderMap(id); else startMission(null, 'normal');
   }));
   app.querySelectorAll('[data-arcade]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.arcade === 'memory') renderMemory(); else startArcade(b.dataset.arcade);
+    if (b.dataset.arcade.startsWith('memory')) renderMemory(b.dataset.arcade); else startArcade(b.dataset.arcade);
   }));
   app.querySelector('#resume-mission')?.addEventListener('click', resumeMission);
   app.querySelector('#drop-mission')?.addEventListener('click', () => { Store.clearMission(); renderHome(); });
@@ -214,23 +228,25 @@ function resumeMission() {
 }
 
 const memoryOpen = () => state.planets.nombres.level >= 2;
-const tablesLevel = () => state.planets.calcul.level;
+const tablesLevel = () => (is6e() ? 5 : state.planets.calcul.level);
 
 // ------------------------------------------------------------------ Défis (entraînement libre, sans changer de niveau)
 function startArcade(kind) {
-  const tables = kind === 'tables';
-  const foe = { id: null, planet: 'calcul', level: 3, boss: false, name: tables ? 'Multiplix' : 'Zappy', color: tables ? '#ff5c7a' : '#ffd23f' };
+  const tables = kind === 'tables', virgule = kind === 'virgule';
+  const foe = { id: null, planet: 'calcul', level: 3, boss: false, name: tables ? 'Multiplix' : virgule ? 'Virgulax' : 'Zappy', color: tables ? '#ff5c7a' : virgule ? '#ffb020' : '#ffd23f' };
   const opts = { tables: state.tables };
-  const questions = tables ? [tablesQuestion(tablesLevel(), opts, state.facts)] : buildFlash(tablesLevel(), Store.FLASH.size, opts);
+  const questions = tables ? [tablesQuestion(tablesLevel(), opts, state.facts)]
+    : virgule ? buildFlash(state.planets.decimaux.level, Store.FLASH.size, opts, VIRGULE_SKILLS)
+      : buildFlash(tablesLevel(), Store.FLASH.size, opts);
   mission = { planetId: null, kind, arcade: true, questions, idx: 0, attempts: 0, score: 0, hits: 0, results: [], foe, theme: 'arcade', deadline: null, timer: null };
   const timed = tables || state.flashTimer;
   screen(`
     <main class="launch boss-intro">
       <div class="boss-big">${foeSvg(foe, 130)}</div>
-      <h2>${tables ? 'Défi tables' : 'Défi éclair'}</h2>
+      <h2>${tables ? 'Défi tables' : virgule ? 'Défi virgule' : 'Défi éclair'}</h2>
       <p class="rule">${tables
         ? `✖️ Trouve un maximum de résultats des tables en <b>1 minute</b>. Objectif : ${Store.TABLES_CHALLENGE.goal} !`
-        : `⚡ ${Store.FLASH.size} calculs${timed ? ' en <b>3 minutes</b>' : ''}. Objectif : ${Store.FLASH.toWin} justes !`}</p>
+        : `${virgule ? '🔟' : '⚡'} ${Store.FLASH.size} calculs${virgule ? ' avec des nombres décimaux' : ''}${timed ? ' en <b>3 minutes</b>' : ''}. Objectif : ${Store.FLASH.toWin} justes !`}</p>
       <p class="small">${state.records[kind] ? `Ton record : ${state.records[kind]}` : 'Premier essai : bonne chance !'}</p>
       <div class="result-actions">
         <button class="btn primary big" id="go">Partez ! 🚀</button>
@@ -247,6 +263,16 @@ function startArcade(kind) {
 }
 
 // ------------------------------------------------------------------ Memory des fractions (livret CE1, séquence 1)
+// Memory des écritures (6e) : une même valeur en fraction, en décimal ou en pourcentage.
+function memory6Cards() {
+  const cards = [];
+  for (const [a, b] of sample(MEMORY6_PAIRS, 6)) {
+    cards.push({ key: a, face: `<span class="mem-txt">${choiceLabel(a)}</span>` });
+    cards.push({ key: a, face: `<span class="mem-txt">${escapeHtml(b)}</span>`, say: b });
+  }
+  return shuffle(cards);
+}
+
 function memoryCards() {
   const L = state.planets.nombres.level;
   const pool = [2, 3, 4, 5, 6, 8, 10].map((d) => [1, d]);
@@ -262,15 +288,16 @@ function memoryCards() {
   return shuffle(cards);
 }
 
-function renderMemory() {
-  const cards = memoryCards();
+function renderMemory(game = 'memory') {
+  const six = game === 'memory6';
+  const cards = six ? memory6Cards() : memoryCards();
   if (window.__state) window.__memoryCards = cards; // accès de test (?debug)
   let open = [], moves = 0, found = 0, busy = false;
   screen(`
     <header class="mission-top"><button class="close" data-go="home" aria-label="quitter">✕</button>
-      <div class="progress"><span>🃏 Memory des fractions</span><span class="moves">0 coup</span></div></header>
+      <div class="progress"><span>🃏 Memory des ${six ? 'écritures' : 'fractions'}</span><span class="moves">0 coup</span></div></header>
     <main class="memory-wrap">
-      <p class="mem-help">Retourne deux cartes : associe chaque dessin à sa fraction.</p>
+      <p class="mem-help">${six ? 'Retourne deux cartes : associe deux écritures du même nombre (fraction, décimal, pourcentage).' : 'Retourne deux cartes : associe chaque dessin à sa fraction.'}</p>
       <div class="memory">${cards.map((c, i) => `<button class="mem-card" data-i="${i}" aria-label="carte"><div class="mem-back">?</div><div class="mem-face">${c.face}</div></button>`).join('')}</div>
     </main>`, 'mission');
   const els = [...app.querySelectorAll('.mem-card')];
@@ -288,8 +315,8 @@ function renderMemory() {
       sfx.good();
       [a, b].forEach((k) => els[k].classList.add('done'));
       const [n, d] = cards[a].key.split('/').map(Number);
-      if (state.sound) speak(fractionWords(n, d));
-      if (++found === cards.length / 2) setTimeout(() => memoryResult(moves, cards.length / 2), 900);
+      if (state.sound) speak(six ? `${fractionWords(n, d)}, ${(cards[a].say || cards[b].say)}` : fractionWords(n, d));
+      if (++found === cards.length / 2) setTimeout(() => memoryResult(moves, cards.length / 2, game), 900);
     } else {
       busy = true;
       setTimeout(() => { [a, b].forEach((k) => els[k].classList.remove('up')); busy = false; }, 1100);
@@ -297,8 +324,8 @@ function renderMemory() {
   }));
 }
 
-function memoryResult(moves, pairs) {
-  const out = Store.finishArcade(state, { game: 'memory', score: moves, total: pairs });
+function memoryResult(moves, pairs, game = 'memory') {
+  const out = Store.finishArcade(state, { game, score: moves, total: pairs });
   persist();
   sfx.win();
   screen(`
@@ -313,7 +340,7 @@ function memoryResult(moves, pairs) {
         <button class="btn" data-go="home">Retour à la carte</button>
       </div>
     </main>`, 'space');
-  app.querySelector('#again').addEventListener('click', renderMemory);
+  app.querySelector('#again').addEventListener('click', () => renderMemory(game));
 }
 
 const arcadeBanners = (out) => `
@@ -327,6 +354,9 @@ const DECOS = {
   nombres: ['🪨', '🌵', '🏜️', '🦂', '🌵', '🪨'], calcul: ['💎', '🧊', '❄️', '🔷', '💎', '🧊'],
   problemes: ['🍄', '🌿', '🌳', '🐸', '🌼', '🍄'], grandeurs: ['🔷', '🔶', '📐', '🔺', '🟣', '📏'],
   temps: ['⏳', '🕰️', '🌙', '☀️', '⌛', '📅'],
+  decimaux: ['🔟', '💯', '🪙', '🏜️', '🔢', '🪨'], fractions: ['🍕', '🥧', '🍰', '🍫', '🧁', '🍉'],
+  algebre: ['🧩', '🌿', '⚖️', '🗺️', '🌳', '🔍'], geometrie: ['📐', '🔺', '⭕', '🔷', '📏', '🧭'],
+  mesures: ['📏', '⏱️', '🧊', '🌊', '❄️', '⏳'], donnees: ['🤖', '🎲', '📊', '💾', '🛰️', '🎯'],
 };
 const nodeX = (i) => 50 + 30 * Math.sin(i * 1.15);
 const nodeY = (i) => 120 + i * 96 + Math.floor(i / Store.NODES_PER_LEVEL) * 64;
@@ -389,7 +419,7 @@ function toast(msg) {
 
 // ------------------------------------------------------------------ Missions & combats
 function makeFoe(planetId, kind, level = null) {
-  const pid = planetId || pick(PLANETS).id, L = level || state.planets[pid].level;
+  const pid = planetId || pick(myPlanets()).id, L = level || state.planets[pid].level;
   const boss = kind !== 'normal';
   return {
     id: boss ? `${pid}-boss-${L}` : `${pid}-${L}`, planet: pid, level: L, boss,
@@ -423,7 +453,7 @@ function renderBossIntro(planetId, node = Store.currentNode(state.planets[planet
 }
 
 function startMission(planetId, kind, node = null) {
-  const levels = Object.fromEntries(PLANETS.map((p) => [p.id, state.planets[p.id].level]));
+  const levels = Object.fromEntries(myPlanets().map((p) => [p.id, state.planets[p.id].level]));
   if (planetId && node !== null) levels[planetId] = Store.nodeLevel(node);
   const opts = { tables: state.tables };
   const questions = kind === 'flash' ? buildFlash(levels.calcul, Store.FLASH.size, opts)
@@ -499,7 +529,7 @@ function progressBar() {
 }
 
 // « 3/4 » s'affiche en écriture fractionnaire.
-const choiceLabel = (c) => (/^\d+\/\d+$/.test(c) ? fracHtml(...c.split('/')) : escapeHtml(c));
+const choiceLabel = (c) => escapeHtml(c).replace(/(\d+)\/(\d+)/g, (m, n, d) => fracHtml(n, d));
 const plainText = (html) => html.replace(/<[^>]+>/g, '');
 
 function answerArea(q) {
@@ -509,7 +539,8 @@ function answerArea(q) {
     case 'numpad':
       return `<div class="answer-box"><span class="answer-display" aria-live="polite"></span>${q.suffix ? `<span class="suffix">${q.suffix}</span>` : ''}</div>
         <div class="numpad">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map((d) => `<button data-k="${d}">${d}</button>`).join('')}
-        <button data-k="del" aria-label="effacer">⌫</button><button data-k="0">0</button><button data-k="ok" class="ok" aria-label="valider">✓</button></div>`;
+        ${q.decimal ? '<button data-k="," aria-label="virgule">,</button><button data-k="0">0</button><button data-k="del" aria-label="effacer">⌫</button><button data-k="ok" class="ok wide" aria-label="valider">✓</button>'
+          : '<button data-k="del" aria-label="effacer">⌫</button><button data-k="0">0</button><button data-k="ok" class="ok" aria-label="valider">✓</button>'}</div>`;
     case 'choice':
       return `<div class="choices ${q.choices.every((c) => c.length <= 2 || /^\d+\/\d+$/.test(c)) ? 'symbols' : ''}" style="--n:${Math.min(4, q.choices.length)}">${q.choices.map((c) => `<button data-c="${escapeHtml(c)}">${choiceLabel(c)}</button>`).join('')}</div>`;
     case 'order':
@@ -577,18 +608,30 @@ function renderQuestion() {
 function bindNumpad(q) {
   const display = app.querySelector('.answer-display');
   let value = '';
-  const show = () => { display.textContent = value ? fmt(Number(value)) : ''; display.classList.toggle('empty', !value); };
+  // La saisie reste une chaîne (« 3, » ou « 0,50 » s'affichent tels quels pendant la frappe).
+  const show = () => {
+    const [int, decs] = value.split(',');
+    display.textContent = value ? fmt(Number(int || 0)) + (decs !== undefined ? ',' + decs : '') : '';
+    display.classList.toggle('empty', !value);
+  };
+  const maxLen = q.decimal || q.answer >= 10000 ? 9 : 4;
   const press = (k) => {
     if (locked) return;
     if (k === 'del') value = value.slice(0, -1);
-    else if (k === 'ok') { if (value !== '') check(Number(value) === q.answer, () => { value = ''; show(); }); return; }
-    else if (value.length < 4) value = (value + k).replace(/^0+(?=\d)/, '');
+    else if (k === 'ok') {
+      if (value === '' || value === ',') return;
+      const n = Number(value.replace(',', '.'));
+      check(Math.abs(n - q.answer) < 1e-9, () => { value = ''; show(); });
+      return;
+    } else if (k === ',') { if (q.decimal && !value.includes(',') && value.length < maxLen) value = (value || '0') + ','; }
+    else if (value.length < maxLen) value = (value + k).replace(/^0+(?=\d)/, '');
     show();
   };
   show();
   app.querySelectorAll('.numpad button').forEach((b) => b.addEventListener('click', () => press(b.dataset.k)));
   setKeyHandler((e) => {
     if (/^[0-9]$/.test(e.key)) press(e.key);
+    else if (e.key === ',' || e.key === '.') press(',');
     else if (e.key === 'Backspace') press('del');
     else if (e.key === 'Enter') press('ok');
   });
@@ -823,7 +866,7 @@ function arcadeResult() {
       ${out.record && out.prev ? `<div class="banner level">🏆 Nouveau record ! (avant : ${out.prev})</div>` : ''}
       ${arcadeBanners(out)}
       <div class="result-actions">
-        <button class="btn primary big" id="again">Rejouer ${tables ? '✖️' : '⚡'}</button>
+        <button class="btn primary big" id="again">Rejouer ${tables ? '✖️' : kind === 'virgule' ? '🔟' : '⚡'}</button>
         <button class="btn" data-go="home">Retour à la carte</button>
       </div>
     </main>`, 'space');
@@ -843,15 +886,15 @@ function renderTrophies() {
         return `<button class="rocket-opt ${r.id === state.rocket ? 'on' : ''} ${open ? '' : 'locked'}" data-r="${r.id}" ${open ? '' : 'disabled'}>
           ${rocket(r.color, 56)}<small>${open ? r.name : `🔒 ${r.stars} ⭐`}</small></button>`;
       }).join('')}</div>
-      <h3>Album des aliens <small>(${state.aliens.length}/${PLANETS.length * 10})</small></h3>
-      ${PLANETS.map((p) => `<div class="album-row"><p>${p.emoji} ${p.name}</p><div class="album">${[
+      <h3>Album des aliens <small>(${state.aliens.filter((id) => myPlanets().some((p) => id.startsWith(p.id + '-'))).length}/${myPlanets().length * 10})</small></h3>
+      ${myPlanets().map((p) => `<div class="album-row"><p>${p.emoji} ${p.name}</p><div class="album">${[
         ...[1, 2, 3, 4, 5].map((L) => ({ id: `${p.id}-${L}`, name: Store.ALIEN_NAMES[p.id][L - 1], level: L, boss: false })),
         ...[1, 2, 3, 4, 5].map((L) => ({ id: `${p.id}-boss-${L}`, name: `Boss niv. ${L}`, level: L, boss: true })),
       ].map((a) => `<div class="album-card ${caught.has(a.id) ? 'got' : ''} ${a.boss ? 'is-boss' : ''}">
           ${monster(caught.has(a.id) ? Store.ALIEN_COLORS[p.id] : '#ffffff22', a.level, a.boss, 58)}
           <small>${caught.has(a.id) ? a.name : '?'}</small></div>`).join('')}</div></div>`).join('')}
       <h3>Trophées</h3>
-      <div class="badges">${Store.BADGES.map((b) => {
+      <div class="badges">${Store.BADGES.filter((b) => !b.grade || b.grade === state.grade).map((b) => {
         const got = state.badges.includes(b.id);
         return `<div class="badge-card ${got ? 'got' : ''}"><span>${got ? b.icon : '🔒'}</span><b>${b.name}</b><small>${b.desc}</small></div>`;
       }).join('')}</div>
@@ -897,18 +940,18 @@ function renderPinGate() {
 const PERIODS = ['', 'Période 1 (sept.–oct.)', 'Période 2 (nov.–déc.)', 'Période 3 (janv.–fév.)', 'Période 4 (mars–avril)', 'Période 5 (mai–juin)'];
 
 function renderParent() {
-  const rows = SKILLS.map((s) => {
+  const rows = skillsOfGrade(state.grade).map((s) => {
     const st = state.skills[s.id];
     const pct = st ? Math.round((st.firstTry / st.attempts) * 100) : null;
     const cls = pct === null ? 'none' : pct >= 80 ? 'good' : pct >= 50 ? 'mid' : 'low';
     return `<tr class="${cls}"><td>${planetById(s.planet).emoji} ${s.label}<small>dès le niveau ${s.minLevel}</small></td>
       <td>${st ? st.attempts : '–'}</td><td><span class="pct">${pct === null ? '–' : pct + ' %'}</span></td></tr>`;
   }).join('');
-  const review = state.review.map((id) => SKILLS.find((s) => s.id === id)?.label).filter(Boolean);
+  const review = state.review.map((id) => skillsOfGrade(state.grade).find((s) => s.id === id)?.label).filter(Boolean);
   const totalQ = Object.values(state.skills).reduce((a, s) => a + s.attempts, 0);
   const totalOk = Object.values(state.skills).reduce((a, s) => a + s.firstTry, 0);
   const customTables = Array.isArray(state.tables);
-  const tablesShown = customTables ? state.tables : TABLES_BY_LEVEL[state.planets.calcul.level];
+  const tablesShown = customTables ? state.tables : TABLES_BY_LEVEL[tablesLevel()];
 
   screen(`
     <header class="top"><h2>👪 Espace parents</h2></header>
@@ -920,10 +963,17 @@ function renderParent() {
       </section>
 
       <section>
+        <h3>Classe</h3>
+        <label class="row">Programme suivi :
+          <select id="grade">${GRADES.map((g) => `<option value="${g.id}" ${g.id === state.grade ? 'selected' : ''}>${g.name}</option>`).join('')}</select></label>
+        <p class="note">Chaque classe a ses propres planètes et sa propre progression : changer de classe ne fait rien perdre. Étoiles, fusées et trophées sont communs.</p>
+      </section>
+
+      <section>
         <h3>Niveaux par planète</h3>
         <p class="note">Chaque niveau compte ${Store.XP_TO_BOSS} étapes (réussies avec au moins ${Store.PASS_SCORE}/5 du premier coup), puis un boss. Le battre fait passer au niveau suivant.
-          Sur Calculo, le boss est un « Défi éclair » : ${Store.FLASH.size} calculs en 3 minutes, la fluence attendue en fin de CE1.</p>
-        ${PLANETS.map((p) => {
+          ${is6e() ? 'Les contenus suivent les « exemples de réussite » du programme de 6e (éduscol, 2025).' : `Sur Calculo, le boss est un « Défi éclair » : ${Store.FLASH.size} calculs en 3 minutes, la fluence attendue en fin de CE1.`}</p>
+        ${myPlanets().map((p) => {
           const ps = state.planets[p.id];
           return `<div class="lvl-row"><span>${p.emoji} <b>${p.name}</b> <small>${p.theme}</small></span>
           <span class="stepper"><button data-lv="${p.id}" data-d="-1" aria-label="baisser">−</button><b>${ps.level}</b><button data-lv="${p.id}" data-d="1" aria-label="monter">+</button></span>
@@ -931,19 +981,20 @@ function renderParent() {
         }).join('')}
         <label class="row">Tout régler sur :
           <select id="period"><option value="">— choisir une période —</option>${PERIODS.slice(1).map((t, i) => `<option value="${i + 1}">${t}</option>`).join('')}</select></label>
-        <p class="note">Niveau 1 : nombres jusqu'à ${fmt(NUM_MAX[1])}. Dès le niveau 2 : nombres jusqu'à ${fmt(NUM_MAX[2])} et fractions, comme le prévoit le programme 2025.</p>
+        <p class="note">${is6e() ? 'Niveau 1 : décimaux, proportionnalité, angles et cercle. Niveau 2 : division euclidienne, fractions égales, symétrie. Niveau 3 : produits et quotients décimaux, pourcentages. Niveau 4 : calculs sur les fractions, échelles, probabilités.'
+          : `Niveau 1 : nombres jusqu'à ${fmt(NUM_MAX[1])}. Dès le niveau 2 : nombres jusqu'à ${fmt(NUM_MAX[2])} et fractions, comme le prévoit le programme 2025.`}</p>
       </section>
 
       <section>
         <h3>Tables de multiplication</h3>
-        <label class="row"><input type="radio" name="tmode" value="auto" ${customTables ? '' : 'checked'}> Automatique selon le niveau de Calculo</label>
+        <label class="row"><input type="radio" name="tmode" value="auto" ${customTables ? '' : 'checked'}> ${is6e() ? 'Automatique (toutes les tables)' : 'Automatique selon le niveau de Calculo'}</label>
         <label class="row"><input type="radio" name="tmode" value="custom" ${customTables ? 'checked' : ''}> Choisir les tables à travailler</label>
         <div class="tables ${customTables ? '' : 'disabled'}">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) =>
           `<label class="tbl ${tablesShown.includes(t) ? 'on' : ''}"><input type="checkbox" value="${t}" ${tablesShown.includes(t) ? 'checked' : ''} ${customTables ? '' : 'disabled'}>×${t}</label>`).join('')}</div>
-        <label class="row"><input type="checkbox" id="flashTimer" ${state.flashTimer ? 'checked' : ''}> Chronomètre pour le Défi éclair (3 minutes)</label>
+        <label class="row"><input type="checkbox" id="flashTimer" ${state.flashTimer ? 'checked' : ''}> Chronomètre pour le Défi ${is6e() ? 'virgule' : 'éclair'} (3 minutes)</label>
         <label class="row">Réponses aux calculs :
           <select id="answerMode"><option value="tiles" ${state.answerMode !== 'pad' ? 'selected' : ''}>🎮 4 tuiles (comme un jeu)</option><option value="pad" ${state.answerMode === 'pad' ? 'selected' : ''}>🔢 Pavé numérique (sans deviner)</option></select></label>
-        <p class="note">Mémorisation : un résultat est « sûr » après plusieurs bonnes réponses du premier coup ; une erreur le fait revenir plus souvent (récupération espacée). Records : Défi tables ${state.records.tables || 0} (objectif ${Store.TABLES_CHALLENGE.goal} en 1 min), Défi éclair ${state.records.flash || 0}/12.</p>
+        <p class="note">Mémorisation : un résultat est « sûr » après plusieurs bonnes réponses du premier coup ; une erreur le fait revenir plus souvent (récupération espacée). Records : Défi tables ${state.records.tables || 0} (objectif ${Store.TABLES_CHALLENGE.goal} en 1 min), ${is6e() ? `Défi virgule ${state.records.virgule || 0}/12` : `Défi éclair ${state.records.flash || 0}/12`}.</p>
         <div class="mastery">${[2, 3, 4, 5, 6, 7, 8, 9].map((t) => {
           const keys = Array.from({ length: 10 }, (_, i) => factKey(t, i + 1));
           const sure = keys.filter((k) => state.facts[k] && state.facts[k].box >= 3).length;
@@ -1010,14 +1061,15 @@ function renderParent() {
     const p = state.planets[b.dataset.lv];
     p.level = Math.min(5, Math.max(1, p.level + Number(b.dataset.d))); p.xp = 0; p.master = false; persist(); renderParent();
   }));
+  app.querySelector('#grade').addEventListener('change', (e) => { state.grade = e.target.value; Store.clearMission(); persist(); renderParent(); });
   app.querySelector('#period').addEventListener('change', (e) => {
     const L = Number(e.target.value);
     if (!L) return;
-    PLANETS.forEach((p) => Object.assign(state.planets[p.id], { level: L, xp: 0, master: false }));
+    myPlanets().forEach((p) => Object.assign(state.planets[p.id], { level: L, xp: 0, master: false }));
     persist(); renderParent();
   });
   app.querySelectorAll('input[name=tmode]').forEach((r) => r.addEventListener('change', () => {
-    state.tables = r.value === 'custom' ? TABLES_BY_LEVEL[Math.max(2, state.planets.calcul.level)].slice() : null;
+    state.tables = r.value === 'custom' ? TABLES_BY_LEVEL[Math.max(2, tablesLevel())].slice() : null;
     persist(); renderParent();
   }));
   app.querySelectorAll('.tables input').forEach((c) => c.addEventListener('change', () => {

@@ -71,5 +71,19 @@ Store.saveMission({ ...mission, deadline: null });
 Store.clearMission();
 check(Store.loadMission() === null, 'mission effacée');
 
+// Classe : une ancienne sauvegarde (sans classe) reste en CE1 ; la 6e a ses planètes, records et trophées.
+check(Store.fromSaved({ stars: 3, planets: {} }).grade === 'ce1', 'ancienne sauvegarde : classe CE1 par défaut');
+const six = Store.fromSaved({ stars: 0, planets: {}, grade: '6e' });
+check(six.planets.decimaux && six.planets.donnees && six.planets.nombres, 'les planètes des deux classes existent');
+const outV = Store.finishArcade(six, { game: 'virgule', score: 11, total: 12 });
+check(six.records.virgule === 11 && outV.newBadges.some((b) => b.id === 'virgule'), 'record et trophée du Défi virgule');
+const outM = Store.finishArcade(six, { game: 'memory6', score: 9, total: 6 });
+check(six.records.memory6 === 9 && outM.stars === 3, 'memory des écritures : record en coups');
+Store.finishArcade(six, { game: 'memory6', score: 12, total: 6 });
+check(six.records.memory6 === 9, 'memory : le record est le plus petit nombre de coups');
+for (const p of ['decimaux', 'fractions', 'algebre', 'geometrie', 'mesures', 'donnees']) Store.finishMission(six, { planetId: p, score: 5, total: 5, kind: 'normal', won: true, passed: true, alienId: `${p}-1`, node: 0 });
+check(six.badges.includes('tour'), 'tour des planètes de 6e');
+check(six.planets.decimaux.xp === 1 && six.planets.nombres.xp === 0, 'la progression de 6e ne touche pas celle du CE1');
+
 if (failures) { console.error(`\n${failures} échec(s)`); process.exit(1); }
 console.log('OK — sauvegarde, restauration et reprise de mission');

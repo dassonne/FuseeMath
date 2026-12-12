@@ -155,13 +155,13 @@ export function ruler(start, length) {
 }
 
 // Droite graduée interactive : chaque graduation est une zone cliquable.
-export function numberLine(start, step, count, labels) {
+export function numberLine(start, step, count, labels, labelText = null) {
   const gapX = 30, w = count * gapX + 40;
   let s = `<line x1="10" y1="40" x2="${w - 10}" y2="40" class="nl-axis"/>`;
   for (let i = 0; i <= count; i++) {
     const x = 20 + i * gapX, big = labels.includes(i);
     s += `<line x1="${x}" y1="${big ? 26 : 30}" x2="${x}" y2="${big ? 54 : 50}" class="nl-tick"/>`;
-    if (big) s += `<text x="${x}" y="78">${fmt(start + i * step)}</text>`;
+    if (big) s += `<text x="${x}" y="78">${labelText ? labelText(i) : fmt(Math.round((start + i * step) * 1000) / 1000)}</text>`;
     s += `<g class="nl-hit" data-idx="${i}"><rect x="${x - gapX / 2}" y="0" width="${gapX}" height="90" fill="transparent"/><circle cx="${x}" cy="40" r="11" class="nl-dot"/></g>`;
   }
   return `<svg class="vis nl" viewBox="0 0 ${w} 90" role="img" aria-label="droite graduée">${s}</svg>`;
@@ -350,6 +350,12 @@ const SCENES = {
   problemes: { sky: ['#e2ffd6', '#b6f0a2'], hill: '#69c46b', hill2: '#4aa253', ground: '#9fd27c', ground2: '#76b357', deco: '🍄🌿' },
   grandeurs: { sky: ['#f6e0ff', '#e2b6ff'], hill: '#b77be6', hill2: '#9459c9', ground: '#d4a9ef', ground2: '#ac7fd0', deco: '🔷🔶' },
   temps: { sky: ['#d9fff8', '#a6efe4'], hill: '#4cc3b2', hill2: '#2f9e8f', ground: '#93dccf', ground2: '#5fb8aa', deco: '⏳🕰️' },
+  decimaux: { sky: ['#fff3c4', '#ffd977'], hill: '#f2b632', hill2: '#d9960f', ground: '#ecc35a', ground2: '#c99a2e', deco: '🔟💯' },
+  fractions: { sky: ['#ffe1ea', '#ffb3c8'], hill: '#f07399', hill2: '#d6336c', ground: '#f5a3bb', ground2: '#d97a98', deco: '🍕🥧' },
+  algebre: { sky: ['#e2ffd6', '#b6f0a2'], hill: '#69c46b', hill2: '#4aa253', ground: '#9fd27c', ground2: '#76b357', deco: '🧩🌿' },
+  geometrie: { sky: ['#f6e0ff', '#e2b6ff'], hill: '#b77be6', hill2: '#9459c9', ground: '#d4a9ef', ground2: '#ac7fd0', deco: '📐🔺' },
+  mesures: { sky: ['#cfeaff', '#9fc8ff'], hill: '#7aa7e8', hill2: '#5a86cf', ground: '#a8c4ee', ground2: '#7f9fd6', deco: '📏⏱️' },
+  donnees: { sky: ['#d9fff8', '#a6efe4'], hill: '#4cc3b2', hill2: '#2f9e8f', ground: '#93dccf', ground2: '#5fb8aa', deco: '🤖🎲' },
   arcade: { sky: ['#ffe0ec', '#ffc0d6'], hill: '#ff8fb3', hill2: '#e86b94', ground: '#ffb3c9', ground2: '#e38aa6', deco: '⭐🎈' },
 };
 export const sceneColors = (id) => SCENES[id] || SCENES.arcade;
@@ -369,4 +375,103 @@ export function sceneBg(id) {
     <ellipse cx="60" cy="176" rx="14" ry="4" fill="${c.ground2}" opacity=".6"/><ellipse cx="230" cy="186" rx="20" ry="5" fill="${c.ground2}" opacity=".5"/>
     <ellipse cx="340" cy="174" rx="10" ry="3" fill="${c.ground2}" opacity=".6"/>
   </svg>`;
+}
+
+// ================================================================== 6e
+
+// Un angle de `deg` degrés, avec un arc. Option : rapporteur posé dessus (double graduation).
+export function angle(deg, rot = 0, protractor = false) {
+  const r = Math.PI / 180, cx = 150, cy = 150, L = 120;
+  const pt = (a, len) => [cx + len * Math.cos((rot + a) * r), cy - len * Math.sin((rot + a) * r)].map((v) => Math.round(v * 10) / 10);
+  let s = '';
+  if (protractor) {
+    s += `<path d="M${cx - 110} ${cy} A110 110 0 0 1 ${cx + 110} ${cy} Z" class="pro"/>`;
+    for (let a = 0; a <= 180; a += 5) {
+      const big = a % 10 === 0, [x1, y1] = pt(a, 110), [x2, y2] = pt(a, big ? 96 : 102);
+      s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="pro-tick"/>`;
+      if (a % 30 === 0) {
+        const [tx, ty] = pt(a, 84), [ux, uy] = pt(a, 66);
+        s += `<text x="${tx}" y="${ty + 4}" class="pro-out">${a}</text><text x="${ux}" y="${uy + 4}" class="pro-in">${180 - a}</text>`;
+      }
+    }
+  }
+  const [ax, ay] = pt(0, L), [bx, by] = pt(deg, L), [sx, sy] = pt(0, 26), [ex, ey] = pt(deg, 26);
+  if (deg === 90 && !protractor) {
+    const [qx, qy] = pt(0, 16), [wx, wy] = pt(90, 16), [zx, zy] = [qx + wx - cx, qy + wy - cy];
+    s += `<polyline points="${qx},${qy} ${zx},${zy} ${wx},${wy}" class="ang-arc"/>`;
+  } else s += `<path d="M${sx} ${sy} A26 26 0 ${deg > 180 ? 1 : 0} 0 ${ex} ${ey}" class="ang-arc"/>`;
+  s += `<polyline points="${ax},${ay} ${cx},${cy} ${bx},${by}" class="ang"/><circle cx="${cx}" cy="${cy}" r="4" class="ang-pt"/>`;
+  return `<svg class="vis angle-vis" viewBox="0 ${protractor ? 20 : 10} 300 ${protractor ? 150 : 160}" role="img" aria-label="angle">${s}</svg>`;
+}
+
+// Triangle « à main levée » avec les mesures connues de ses angles (et « ? »).
+export function triangle(labels, ticks = false) {
+  const P = [[30, 150], [270, 150], [120, 30]];
+  const pos = [[58, 140], [236, 140], [120, 62]];
+  let s = `<polygon points="${P.map((p) => p.join(',')).join(' ')}" class="tri"/>`;
+  if (ticks) s += '<line x1="70" y1="84" x2="82" y2="96" class="tick"/><line x1="190" y1="84" x2="178" y2="96" class="tick"/>';
+  labels.forEach((t, i) => { if (t) s += `<text x="${pos[i][0]}" y="${pos[i][1]}" class="tri-l">${t}</text>`; });
+  return `<svg class="vis tri-vis" viewBox="0 10 300 160" role="img" aria-label="triangle">${s}</svg>`;
+}
+
+// Cercle de centre O avec un segment mis en valeur : rayon, diamètre ou corde.
+export function circleParts(kind) {
+  const c = 100, R = 80, r = Math.PI / 180, at = (a) => [c + R * Math.cos(a * r), c - R * Math.sin(a * r)].map((v) => Math.round(v));
+  const a0 = Math.floor(Math.random() * 360);
+  let seg;
+  if (kind === 'rayon') { const [x, y] = at(a0); seg = [c, c, x, y]; }
+  else if (kind === 'diamètre') { const [x, y] = at(a0), [u, v] = at(a0 + 180); seg = [x, y, u, v]; }
+  else { const [x, y] = at(a0), [u, v] = at(a0 + 70 + Math.floor(Math.random() * 60)); seg = [x, y, u, v]; }
+  return `<svg class="vis circle-vis" viewBox="0 0 200 200" role="img" aria-label="cercle">
+    <circle cx="${c}" cy="${c}" r="${R}" class="circ"/><circle cx="${c}" cy="${c}" r="3.5" class="ang-pt"/><text x="${c + 6}" y="${c - 6}" class="o-l">O</text>
+    <line x1="${seg[0]}" y1="${seg[1]}" x2="${seg[2]}" y2="${seg[3]}" class="seg"/>
+    <circle cx="${seg[0]}" cy="${seg[1]}" r="3.5" class="seg-pt"/><circle cx="${seg[2]}" cy="${seg[3]}" r="3.5" class="seg-pt"/></svg>`;
+}
+
+// Sac de billes (probabilités) : liste de couleurs.
+export function urn(colors) {
+  const per = 6, rows = Math.ceil(colors.length / per), w = 26;
+  const balls = colors.map((col, i) => {
+    const x = 40 + (i % per) * w + (Math.floor(i / per) % 2) * 10, y = 150 - Math.floor(i / per) * 24;
+    return `<circle cx="${x}" cy="${y}" r="11" fill="${col}" stroke="#0003" stroke-width="2"/><circle cx="${x - 4}" cy="${y - 4}" r="3" fill="#fff8"/>`;
+  }).join('');
+  return `<svg class="vis urn" viewBox="0 ${120 - rows * 24} 230 ${rows * 24 + 70}" role="img" aria-label="sac de billes">
+    <path d="M20 ${130 - rows * 24} Q15 178 50 180 H180 Q215 178 210 ${130 - rows * 24}" class="bag"/>${balls}</svg>`;
+}
+
+// Assemblage de cubes en perspective : heights[y][x] = nombre de cubes empilés.
+export function cubes(heights) {
+  const s = 22, dx = s * 0.87, dy = s * 0.5;
+  const rows = heights.length, cols = heights[0].length;
+  const maxH = Math.max(...heights.flat());
+  const ox = rows * dx + 10, oy = maxH * s + 10;
+  const iso = (x, y, z) => [ox + (x - y) * dx, oy + (x + y) * dy - z * s];
+  let out = '';
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) for (let z = 0; z < heights[y][x]; z++) {
+    const p = (a, b, c) => iso(x + a, y + b, z + c).map((v) => Math.round(v * 10) / 10).join(',');
+    out += `<polygon points="${p(0, 0, 1)} ${p(1, 0, 1)} ${p(1, 1, 1)} ${p(0, 1, 1)}" class="cube-top"/>`
+      + `<polygon points="${p(0, 1, 0)} ${p(1, 1, 0)} ${p(1, 1, 1)} ${p(0, 1, 1)}" class="cube-left"/>`
+      + `<polygon points="${p(1, 0, 0)} ${p(1, 1, 0)} ${p(1, 1, 1)} ${p(1, 0, 1)}" class="cube-right"/>`;
+  }
+  const w = (rows + cols) * dx + 20, h = (rows + cols) * dy + maxH * s + 20;
+  return `<svg class="vis cubes" viewBox="0 0 ${Math.round(w)} ${Math.round(h)}" role="img" aria-label="assemblage de cubes">${out}</svg>`;
+}
+
+// Symétrie axiale sur quadrillage : axe vertical ou horizontal, point P et lettres à choisir.
+export function symGrid(w, h, axis, P, marks) {
+  const c = 30;
+  let s = '';
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) s += `<rect x="${x * c}" y="${y * c}" width="${c}" height="${c}" class="grid-cell"/>`;
+  s += axis.v != null ? `<line x1="${axis.v * c}" y1="-8" x2="${axis.v * c}" y2="${h * c + 8}" class="axis"/>`
+    : `<line x1="-8" y1="${axis.h * c}" x2="${w * c + 8}" y2="${axis.h * c}" class="axis"/>`;
+  const dot = ([x, y], t, cls) => `<circle cx="${x * c}" cy="${y * c}" r="5" class="${cls}"/><text x="${x * c + 7}" y="${y * c - 7}" class="${cls}-l">${t}</text>`;
+  s += dot(P, 'P', 'sym-p');
+  for (const [t, pt] of Object.entries(marks)) s += dot(pt, t, 'sym-m');
+  return `<svg class="vis grid sym" viewBox="-14 -14 ${w * c + 46} ${h * c + 28}" role="img" aria-label="quadrillage avec un axe de symétrie">${s}</svg>`;
+}
+
+// Petit tableau de données.
+export function table(head, rows) {
+  return `<div class="table-wrap"><table class="vis data-table">${head.length ? `<thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>` : ''}
+    <tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }

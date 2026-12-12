@@ -17,7 +17,14 @@ export function shuffle(arr) {
 export const sample = (arr, count) => shuffle(arr).slice(0, count);
 
 // Nombres affichés « à la française » : 1 000 avec espace fine.
-export const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+// Les décimaux s'écrivent avec une virgule : 1 234,56.
+export function fmt(n) {
+  const [int, dec] = String(n).split('.');
+  return int.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (dec ? ',' + dec : '');
+}
+
+// Arrondi exact pour les calculs sur les décimaux (évite 0,1 + 0,2 = 0,30000000000000004).
+export const dec = (x, places = 3) => Number(Math.round(Number(x + 'e' + places)) + 'e-' + places);
 
 // Écriture des nombres en lettres (orthographe rectifiée de 1990,
 // celle enseignée à l'école : traits d'union partout).
@@ -71,12 +78,19 @@ export const todayStr = () => dayStr();
 export const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Fractions : lecture « un cinquième », « trois quarts » (jamais « un sur cinq »).
-const ORDINALS = { 2: 'demi', 3: 'tiers', 4: 'quart', 5: 'cinquième', 6: 'sixième', 8: 'huitième', 10: 'dixième' };
+const ORDINALS = { 2: 'demi', 3: 'tiers', 4: 'quart' };
+export function ordinal(d) {
+  if (ORDINALS[d]) return ORDINALS[d];
+  const w = toWords(d).replace(/-cents$/, '-cent');
+  if (w.endsWith('cinq')) return w + 'uième';
+  if (w.endsWith('neuf')) return w.slice(0, -1) + 'vième';
+  return (w.endsWith('e') ? w.slice(0, -1) : w) + 'ième';
+}
 export function fractionWords(n, d) {
   if (n === d) return 'un';
-  const ord = ORDINALS[d];
+  const ord = ordinal(d);
   if (n === 1) return `un ${ord}`;
-  const plural = d === 3 ? 'tiers' : d === 2 ? 'demis' : ord + 's';
+  const plural = d === 3 ? 'tiers' : ord + 's';
   return `${toWords(n)} ${plural}`;
 }
 
