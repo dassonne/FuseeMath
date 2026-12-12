@@ -1,8 +1,10 @@
-# 🚀 Fusée Maths — CE1
+# 🚀 Fusée Maths — CE1 et 6e
 
-Une application web ludique pour s'entraîner aux maths du CE1, sur téléphone, tablette ou ordinateur.
+Une application web ludique pour s'entraîner aux maths du CE1 ou de la 6e, sur téléphone, tablette ou ordinateur. La classe se choisit au premier lancement (et se change ensuite sans rien perdre).
 
-L'enfant pilote une fusée et explore 5 planètes, une par domaine du programme :
+**Plusieurs enfants sur le même appareil** : chacun a son profil (prénom, classe, fusée) et toute sa progression à lui (niveaux, étoiles, trophées, aliens, séries, missions en cours, records). Au lancement, l'écran « Qui joue ? » affiche une carte par enfant : un toucher suffit, sans code. On y ajoute, modifie ou supprime un joueur (✏️), et le bouton « Changer de joueur » de l'accueil y ramène. L'espace parents (un seul code pour l'appareil) permet de suivre chaque enfant.
+
+L'enfant pilote une fusée et explore les planètes de sa classe, une par domaine du programme (5 en CE1, 6 en 6e) :
 
 Inspiré de MathHero :
 - **Carte d'aventure** pour chaque planète : un chemin de 20 étapes (5 niveaux de 3 étapes + 1 boss), avec jusqu'à 3 étoiles par étape. On peut rejouer une étape pour améliorer ses étoiles.
@@ -16,7 +18,20 @@ Inspiré de MathHero :
 | 🟣 **Géomia** | Mesures & géométrie | monnaie, règle graduée, unités (m, cm, kg, g), figures, solides, quadrillage, angle droit |
 | 🩵 **Chronos** | Le temps | lire l'heure, trouver la bonne horloge, durées, estimer des durées, jours et mois, lire un calendrier, 1 h = 60 min… |
 
-### Programme 2025 et livret d'accompagnement CE1 (éduscol)
+### 6e : programme 2025 (« Exemples de réussite », éduscol)
+
+| Planète | Domaine | Exemples de notions |
+|---|---|---|
+| 🟡 **Décimalia** | Entiers et décimaux | chiffre des centièmes ≠ nombre de centièmes, milliards, comparer et ranger (2,5 / 2,45), demi-droite graduée, arrondir (1/3 ≈ 0,33, π ≈ 3,14), encadrer, × 0,1 et ÷ 10, produit de décimaux, ordre de grandeur, division décimale, division euclidienne (bouquets, bus) |
+| 🩷 **Fractionis** | Fractions et pourcentages | fraction-quotient (3/4 = 0,75), égalités à trou (7 × … = 3), fractions égales, demi-droite, comparer, nombres mixtes, 2/5 de 60, additionner, pourcentages |
+| 🟢 **Algébra** | Problèmes et proportionnalité | schémas en barres (primes d'or, d'argent, de bronze), reconnaître la proportionnalité, retour à l'unité, tableaux, motifs d'allumettes, échelles, deux nombres inconnus |
+| 🟣 **Géométra** | Géométrie | angles (nature, rapporteur, somme dans un triangle, isocèle, équilatéral), rayon/diamètre/corde, cercle et disque, bissectrice, angles opposés et supplémentaires, symétrie axiale, assemblages de cubes |
+| 🔵 **Mesuria** | Grandeurs et mesures | conversions de longueurs et d'aires, périmètre et aire, périmètre du disque, volume en cm³, horaires et durées (0,75 h = 45 min) |
+| 🩵 **Robotix** | Données, probabilités, algorithmique | échelle de probabilité, sacs de billes et dés, lire un tableau (covoiturage), programmes de calcul, déplacements d'un rover, suites, programme qui dessine un carré |
+
+Réponses décimales au pavé numérique (touche virgule) ou en 4 tuiles avec des pièges typiques (virgule décalée, ±1 dixième). Défis de 6e : **Défi virgule** (12 calculs décimaux en 3 minutes), **Défi tables**, **Memory des écritures** (1/4 ↔ 0,25 ↔ 25 %), **Rapporteur** (8 manches : estimer un angle à l'œil, ou construire un angle donné sans voir la mesure ; plus on est proche, plus on marque de points, puis le rapporteur corrige) et **Mission robot** (5 grilles de difficulté croissante : assembler les cartes « Avancer », « Tourner à gauche », « Tourner à droite » pour amener le rover jusqu'au cristal en évitant les rochers ; solution proposée après 3 essais).
+
+### CE1 : programme 2025 et livret d'accompagnement (éduscol)
 
 Les contenus suivent le programme de mathématiques 2025 et les quatre séquences du livret d'accompagnement CE1 :
 
@@ -39,13 +54,18 @@ Les contenus suivent le programme de mathématiques 2025 et les quatre séquence
 - **Lecture audio** des consignes (bouton 🔊, ou lecture automatique dans l'espace parents).
 - **Espace parents** protégé par un code à 4 chiffres : réussite par notion, notions à revoir, historique, niveaux, choix des tables de multiplication, chronomètre.
 - **Pas de compte, pas de serveur :** la progression reste dans le navigateur de l'appareil (non partagée entre téléphone et PC).
+- **Protection de la progression :**
+  - une mission interrompue (téléphone verrouillé, appli fermée) peut être **reprise** depuis l'accueil, chronomètre compris ;
+  - l'application demande au navigateur de **ne pas effacer** ses données (`navigator.storage.persist`) ;
+  - un **bandeau d'alerte** prévient en cas de navigation privée, de lien ouvert dans le navigateur d'une autre appli (Facebook, Instagram…) ou d'utilisation dans Safari sur iPhone (données effacées après 7 jours sans visite : mieux vaut l'ajouter à l'écran d'accueil) ;
+  - l'espace parents permet de **sauvegarder** la progression de tous les joueurs (fichier ou code à copier) et de la **restaurer**, aussi sur un autre appareil.
 - **Hors ligne :** une fois ouverte, l'application fonctionne sans internet et peut être ajoutée à l'écran d'accueil.
 
 ## Mise en ligne (GitHub Pages)
 
 1. Sur GitHub : **Settings → Pages**.
 2. *Source* : **Deploy from a branch**, branche `master`, dossier `/ (root)`.
-3. Après une minute, le site est disponible sur `https://<utilisateur>.github.io/TestClaudecode/`.
+3. Après une minute, le site est disponible sur `https://<utilisateur>.github.io/FuseeMath/`.
 4. Sur le téléphone, ouvrir ce lien puis « Ajouter à l'écran d'accueil ».
 
 ## Développement
@@ -54,11 +74,14 @@ Aucune dépendance ni étape de compilation : HTML, CSS et JavaScript (modules E
 
 ```bash
 python3 -m http.server 8000   # puis ouvrir http://localhost:8000
-npm test                      # vérifie la cohérence des exercices générés
+npm test                      # vérifie les exercices générés, les joueurs, la sauvegarde et la reprise de mission
 ```
 
-- `js/skills.js` : générateurs d'exercices (pour ajouter une notion, ajouter un objet dans la liste de la planète)
+- `js/skills.js` : classes, planètes et générateurs d'exercices du CE1 (pour ajouter une notion, ajouter un objet dans la liste de la planète)
+- `js/skills6.js` : générateurs d'exercices de 6e
+- `js/games6.js` : logique des jeux Rapporteur et Mission robot
 - `js/store.js` : progression, étoiles, trophées
 - `js/app.js` : écrans et interactions
 - `js/visuals.js` : illustrations SVG
+- `js/safety.js` : détection des situations où la progression risque d'être effacée
 - `sw.js` : cache hors ligne (incrémenter `VERSION` après une modification)

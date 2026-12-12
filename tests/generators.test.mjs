@@ -1,7 +1,7 @@
 // Génère beaucoup d'exercices à chaque niveau et vérifie leur cohérence.
 // Lancer : node tests/generators.test.mjs
-import { SKILLS, NUM_MAX, buildMission, buildFlash, PLANETS, tablesQuestion, factKey, answerTiles } from '../js/skills.js';
-import { toWords } from '../js/util.js';
+import { SKILLS, SKILL_BY_ID, NUM_MAX, buildMission, buildFlash, PLANETS, planetsFor, GRADES, VIRGULE_SKILLS, tablesQuestion, factKey, answerTiles } from '../js/skills.js';
+import { toWords, fractionWords } from '../js/util.js';
 
 let failures = 0;
 const fail = (msg, q) => { failures++; if (failures < 30) console.error('✗', msg, JSON.stringify(q).slice(0, 300)); };
@@ -11,22 +11,36 @@ const words = { 1: 'un', 17: 'dix-sept', 21: 'vingt-et-un', 71: 'soixante-et-onz
   91: 'quatre-vingt-onze', 100: 'cent', 200: 'deux-cents', 201: 'deux-cent-un', 380: 'trois-cent-quatre-vingts', 999: 'neuf-cent-quatre-vingt-dix-neuf', 1000: 'mille' };
 for (const [n, w] of Object.entries(words)) if (toWords(Number(n)) !== w) fail(`toWords(${n}) = ${toWords(Number(n))}, attendu ${w}`, {});
 
+// Fractions lues « un septième », « trois centièmes ».
+const fw = { '1/7': 'un septième', '1/9': 'un neuvième', '1/12': 'un douzième', '3/100': 'trois centièmes', '2/3': 'deux tiers', '5/2': 'cinq demis', '1/1000': 'un millième' };
+for (const [f, w] of Object.entries(fw)) if (fractionWords(...f.split('/').map(Number)) !== w) fail(`fractionWords(${f}) = ${fractionWords(...f.split('/').map(Number))}, attendu ${w}`, {});
+
+const decimals = (x) => (String(x).split('.')[1] || '').length;
 for (const skill of SKILLS) {
+  const ce1 = PLANETS.find((p) => p.id === skill.planet).grade === 'ce1';
   for (let L = skill.minLevel; L <= 5; L++) {
     for (let i = 0; i < 400; i++) {
       const q = skill.gen(L);
       const where = `${skill.id} L${L}`;
+      // Écriture française : virgule décimale, jamais de point (« 1.5 »).
+      const shown = [q.prompt, q.hint, q.explain, ...(q.choices || [])].join(' ').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ');
+      if (/\d\.\d/.test(shown)) fail(`${where}: point décimal au lieu d'une virgule`, q);
+      if (q.type === 'choice' && q.choices.length < 2) fail(`${where}: moins de 2 choix`, q);
+      if (/\d+ sur \d+/.test(q.say || '')) fail(`${where}: fraction lue « a sur b » au lieu de « deux tiers »`, q);
       if (!q.prompt || !q.hint || !q.explain) fail(`${where}: texte manquant`, q);
       if (/\bde [aeiouéœ]/i.test(q.prompt + q.hint)) fail(`${where}: élision manquante (de → d')`, q);
       if (/undefined|NaN/.test(q.prompt + q.explain + q.hint + (q.visual || '') + (q.say || ''))) fail(`${where}: undefined/NaN`, q);
       if (q.type === 'numpad') {
         const t = answerTiles(q);
-        if (t.length !== 4 || new Set(t).size !== 4 || !t.includes(q.answer) || t.some((v) => v < 0)) fail(`${where}: tuiles invalides ${t}`, q);
+        if (t.length !== 4 || new Set(t).size !== 4 || !t.includes(q.answer) || t.some((v) => v < 0 || decimals(v) > 4)) fail(`${where}: tuiles invalides ${t}`, q);
       }
       switch (q.type) {
         case 'numpad':
-          if (!Number.isInteger(q.answer) || q.answer < 0) fail(`${where}: réponse invalide`, q);
-          if (q.answer > 1000) fail(`${where}: réponse > 1000`, q);
+          if (!Number.isFinite(q.answer) || q.answer < 0) fail(`${where}: réponse invalide`, q);
+          if (!q.decimal && !Number.isInteger(q.answer)) fail(`${where}: réponse décimale sans pavé à virgule`, q);
+          if (decimals(q.answer) > 4) fail(`${where}: trop de décimales`, q);
+          if (ce1 && q.answer > 1000) fail(`${where}: réponse > 1000`, q);
+          if (!ce1 && q.answer > 1e7) fail(`${where}: réponse trop grande`, q);
           break;
         case 'choice':
           if (!q.choices.includes(q.answer)) fail(`${where}: réponse absente des choix`, q);
@@ -37,12 +51,14 @@ for (const skill of SKILLS) {
           const asc = JSON.stringify(sorted) === JSON.stringify(q.answer);
           const desc = JSON.stringify(sorted.reverse()) === JSON.stringify(q.answer);
           if (!asc && !desc) fail(`${where}: ordre incorrect`, q);
-          if (q.items.some((n) => n >= NUM_MAX[L] || n < 0)) fail(`${where}: nombre hors programme`, q);
+          if (ce1 && q.items.some((n) => n >= NUM_MAX[L] || n < 0)) fail(`${where}: nombre hors programme`, q);
+          if (new Set(q.items).size !== q.items.length) fail(`${where}: nombres en double`, q);
           break;
         }
         case 'line':
           if (!(q.answer >= 1 && q.answer <= 9)) fail(`${where}: graduation invalide`, q);
-          if (q.line.start + q.line.count * q.line.step > NUM_MAX[L]) fail(`${where}: droite hors programme`, q);
+          if (ce1 && q.line.start + q.line.count * q.line.step > NUM_MAX[L]) fail(`${where}: droite hors programme`, q);
+          if (q.line.labels.includes(q.answer)) fail(`${where}: la réponse est une graduation déjà écrite`, q);
           break;
         default: fail(`${where}: type inconnu`, q);
       }
@@ -50,14 +66,23 @@ for (const skill of SKILLS) {
   }
 }
 
-for (let L = 1; L <= 5; L++) {
-  const levels = Object.fromEntries(PLANETS.map((p) => [p.id, L]));
-  for (const p of PLANETS) {
-    const m = buildMission(levels, 5, ['n_compare', 'c_add'], p.id);
-    if (m.length !== 5) fail(`mission ${p.id} L${L}: ${m.length} questions`, {});
-    if (m.some((q) => !q.skill.startsWith(p.id[0]))) fail(`mission ${p.id}: notion d'une autre planète`, m);
+for (const g of GRADES) {
+  for (let L = 1; L <= 5; L++) {
+    const levels = Object.fromEntries(planetsFor(g.id).map((p) => [p.id, L]));
+    for (const p of planetsFor(g.id)) {
+      const m = buildMission(levels, 5, ['n_compare', 'c_add', 'd_compare'], p.id);
+      if (m.length !== 5) fail(`mission ${p.id} L${L}: ${m.length} questions`, {});
+      if (m.some((q) => SKILL_BY_ID[q.skill].planet !== p.id)) fail(`mission ${p.id}: notion d'une autre planète`, m);
+    }
+    const mix = buildMission(levels, 5);
+    if (mix.length !== 5 || mix.some((q) => !(SKILL_BY_ID[q.skill].planet in levels))) fail(`mission mélange ${g.id} L${L}: notion d'une autre classe`, mix);
   }
-  if (buildMission(levels, 5).length !== 5) fail(`mission mélange L${L}`, {});
+}
+
+// Défi virgule (6e) : 12 calculs décimaux au pavé numérique.
+for (let L = 1; L <= 5; L++) {
+  const f = buildFlash(L, 12, {}, VIRGULE_SKILLS);
+  if (f.length !== 12 || f.some((q) => q.type !== 'numpad' || !VIRGULE_SKILLS.includes(q.skill))) fail(`défi virgule L${L}`, f);
 }
 
 // Défi éclair : 12 calculs rapides à saisir au pavé numérique.

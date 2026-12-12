@@ -1,9 +1,9 @@
 // Service worker : permet de jouer hors ligne une fois le site ouvert une première fois.
 // Incrémenter VERSION à chaque mise à jour des fichiers.
-const VERSION = 'fusee-maths-v6';
+const VERSION = 'fusee-maths-v10';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/skills.js', 'js/store.js', 'js/util.js', 'js/visuals.js',
+  'js/app.js', 'js/skills.js', 'js/store.js', 'js/util.js', 'js/visuals.js', 'js/safety.js', 'js/skills6.js', 'js/games6.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
