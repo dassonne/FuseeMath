@@ -39,13 +39,18 @@ Les contenus suivent le programme de mathématiques 2025 et les quatre séquence
 - **Lecture audio** des consignes (bouton 🔊, ou lecture automatique dans l'espace parents).
 - **Espace parents** protégé par un code à 4 chiffres : réussite par notion, notions à revoir, historique, niveaux, choix des tables de multiplication, chronomètre.
 - **Pas de compte, pas de serveur :** la progression reste dans le navigateur de l'appareil (non partagée entre téléphone et PC).
+- **Protection de la progression :**
+  - une mission interrompue (téléphone verrouillé, appli fermée) peut être **reprise** depuis l'accueil, chronomètre compris ;
+  - l'application demande au navigateur de **ne pas effacer** ses données (`navigator.storage.persist`) ;
+  - un **bandeau d'alerte** prévient en cas de navigation privée, de lien ouvert dans le navigateur d'une autre appli (Facebook, Instagram…) ou d'utilisation dans Safari sur iPhone (données effacées après 7 jours sans visite : mieux vaut l'ajouter à l'écran d'accueil) ;
+  - l'espace parents permet de **sauvegarder** la progression (fichier ou code à copier) et de la **restaurer**, aussi sur un autre appareil.
 - **Hors ligne :** une fois ouverte, l'application fonctionne sans internet et peut être ajoutée à l'écran d'accueil.
 
 ## Mise en ligne (GitHub Pages)
 
 1. Sur GitHub : **Settings → Pages**.
 2. *Source* : **Deploy from a branch**, branche `master`, dossier `/ (root)`.
-3. Après une minute, le site est disponible sur `https://<utilisateur>.github.io/TestClaudecode/`.
+3. Après une minute, le site est disponible sur `https://<utilisateur>.github.io/FuseeMath/`.
 4. Sur le téléphone, ouvrir ce lien puis « Ajouter à l'écran d'accueil ».
 
 ## Développement
@@ -54,11 +59,12 @@ Aucune dépendance ni étape de compilation : HTML, CSS et JavaScript (modules E
 
 ```bash
 python3 -m http.server 8000   # puis ouvrir http://localhost:8000
-npm test                      # vérifie la cohérence des exercices générés
+npm test                      # vérifie les exercices générés, la sauvegarde et la reprise de mission
 ```
 
 - `js/skills.js` : générateurs d'exercices (pour ajouter une notion, ajouter un objet dans la liste de la planète)
 - `js/store.js` : progression, étoiles, trophées
 - `js/app.js` : écrans et interactions
 - `js/visuals.js` : illustrations SVG
+- `js/safety.js` : détection des situations où la progression risque d'être effacée
 - `sw.js` : cache hors ligne (incrémenter `VERSION` après une modification)

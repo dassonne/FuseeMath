@@ -1,7 +1,8 @@
 import { PLANETS, SKILLS, buildMission, buildFlash, NUM_MAX, TABLES_BY_LEVEL, tablesQuestion, factKey, answerTiles } from './skills.js';
 import * as Store from './store.js';
 import { rocket, planet, numberLine, fraction, hero, heroHead, monster, sceneBg, sceneColors } from './visuals.js';
-import { pick, shuffle, sample, escapeHtml, fmt, fractionWords, fracHtml } from './util.js';
+import { pick, shuffle, sample, escapeHtml, fmt, fractionWords, fracHtml, todayStr } from './util.js';
+import { storageRisks, protectStorage, isProtected, RISK_TEXT } from './safety.js';
 
 const app = document.getElementById('app');
 let state = Store.load();
@@ -137,6 +138,8 @@ function renderHome() {
       <div class="star-count">⭐ ${state.stars}</div>
     </header>
     <main class="map">
+      <div id="safety"></div>
+      ${resumeCard()}
       ${dailyGoal()}
       <div class="planets">
         ${PLANETS.map((p) => {
@@ -164,6 +167,50 @@ function renderHome() {
   app.querySelectorAll('[data-arcade]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.arcade === 'memory') renderMemory(); else startArcade(b.dataset.arcade);
   }));
+  app.querySelector('#resume-mission')?.addEventListener('click', resumeMission);
+  app.querySelector('#drop-mission')?.addEventListener('click', () => { Store.clearMission(); renderHome(); });
+  showSafety();
+}
+
+// ------------------------------------------------------------------ Protection de la progression
+// Bandeaux d'alerte si le navigateur risque d'effacer la progression (navigation privée,
+// navigateur intégré à WhatsApp ou Facebook, Safari sur iPhone).
+let risks = null;
+const hiddenRisks = new Set();
+async function showSafety() {
+  if (!risks) risks = await storageRisks();
+  const box = app.querySelector('#safety');
+  if (!box) return;
+  const shown = risks.filter((r) => !hiddenRisks.has(r) && !(r === 'ios-browser' && state.iosTipSeen));
+  box.innerHTML = shown.map((r) => `<div class="safety" data-risk="${r}"><b>${RISK_TEXT[r].title}</b><p>${RISK_TEXT[r].text}</p>
+    <button class="btn">${r === 'ios-browser' ? 'J\'ai compris' : 'Fermer'}</button></div>`).join('');
+  box.querySelectorAll('.safety button').forEach((b) => b.addEventListener('click', () => {
+    const r = b.closest('.safety').dataset.risk;
+    hiddenRisks.add(r);
+    if (r === 'ios-browser') { state.iosTipSeen = true; persist(); }
+    b.closest('.safety').remove();
+  }));
+}
+
+// Mission interrompue (téléphone verrouillé, appli fermée) : on propose de la reprendre.
+function resumeCard() {
+  const m = Store.loadMission();
+  if (!m) return '';
+  const p = m.planetId && planetById(m.planetId);
+  const where = p ? `${p.name} · ${m.kind === 'normal' ? `étape ${m.node + 1}` : 'boss'}` : 'Mission mélange';
+  return `<div class="resume">${foeSvg(m.foe, 56)}<div><b>Mission en cours</b><small>${where} · question ${m.idx + 1}/${m.questions.length}</small></div>
+    <button class="btn primary" id="resume-mission">Reprendre ▶</button><button class="btn" id="drop-mission" aria-label="abandonner la mission">✕</button></div>`;
+}
+
+function resumeMission() {
+  const m = Store.loadMission();
+  if (!m) return renderHome();
+  mission = { ...m, attempts: 0, deadline: null, timer: null, left: null, paused: false };
+  if (m.left != null) {
+    mission.deadline = Date.now() + m.left;
+    mission.timer = setInterval(tick, 250);
+  }
+  renderQuestion();
 }
 
 const memoryOpen = () => state.planets.nombres.level >= 2;
@@ -382,6 +429,7 @@ function startMission(planetId, kind, node = null) {
   const questions = kind === 'flash' ? buildFlash(levels.calcul, Store.FLASH.size, opts)
     : buildMission(levels, kind === 'boss' ? Store.BOSS.size : Store.MISSION_SIZE, state.review, planetId, opts);
   const foe = makeFoe(planetId, kind, planetId ? levels[planetId] : null);
+  Store.clearMission();
   mission = { planetId, kind, node, questions, idx: 0, attempts: 0, score: 0, hits: 0, results: [], foe, theme: foe.planet, deadline: null, timer: null };
   const p = planetId && planetById(planetId);
   screen(`
@@ -435,6 +483,7 @@ function pauseMenu() {
   o.querySelector('#quit').addEventListener('click', () => {
     const pid = mission.planetId, arcade = mission.arcade;
     stopMission(); mission = null;
+    if (!arcade) Store.clearMission();
     if (pid && !arcade) renderMap(pid); else renderHome();
   });
 }
@@ -481,6 +530,7 @@ function renderQuestion() {
   const view = q.tiles && state.answerMode !== 'pad' ? { ...q, type: 'tiles', choices: q.tiles, answer: String(q.answer) } : q;
   mission.attempts = 0;
   locked = false;
+  if (!mission.arcade) Store.saveMission(mission);
   const f = mission.foe, total = foeHp(), hp = Math.max(0, total - mission.hits);
   // Les calculs courts (« 60 + 9 = ? ») s'affichent en grand dans le décor, comme dans un jeu.
   const txt = plainText(q.prompt).trim();
@@ -708,6 +758,8 @@ function renderResult() {
     : kind === 'flash' ? score >= Store.FLASH.toWin : score >= Store.BOSS.toWin;
   const out = Store.finishMission(state, { planetId, score, total, kind, won: passed, passed, alienId: foe.id, node });
   persist();
+  Store.clearMission();
+  protectStorage();
   if (passed) sfx.win(); else sfx.bad();
   const p = planetId && planetById(planetId);
 
@@ -758,6 +810,7 @@ function arcadeResult() {
   const goal = tables ? Store.TABLES_CHALLENGE.goal : Store.FLASH.toWin;
   const out = Store.finishArcade(state, { game: kind, score, total });
   persist();
+  protectStorage();
   const won = score >= goal;
   if (won) sfx.win(); else sfx.bad();
   screen(`
@@ -922,6 +975,24 @@ function renderParent() {
       </section>
 
       <section>
+        <h3>💾 Sauvegarde de la progression</h3>
+        <p class="note">La progression est enregistrée dans ce navigateur, sur cet appareil. Une sauvegarde permet de la retrouver si le navigateur l'efface, ou de la transférer sur un autre appareil.</p>
+        <p class="note" id="protect-status"></p>
+        <p class="note">${state.lastBackup ? `Dernière sauvegarde : <b>${state.lastBackup.split('-').reverse().join('/')}</b>` : 'Aucune sauvegarde pour l\'instant.'}</p>
+        <div class="row-btns">
+          <button class="btn" id="backup-file">📥 Télécharger une sauvegarde</button>
+          <button class="btn" id="backup-code">📋 Copier le code de sauvegarde</button>
+        </div>
+        <h4>Restaurer</h4>
+        <div class="row-btns">
+          <label class="btn file-btn">📂 Depuis un fichier<input type="file" id="restore-file" accept=".json,application/json,text/plain" hidden></label>
+        </div>
+        <textarea id="restore-code" rows="3" placeholder="… ou colle ici un code de sauvegarde"></textarea>
+        <div class="row-btns"><button class="btn" id="restore-go">Restaurer depuis le code</button></div>
+        <p class="note" id="backup-msg" aria-live="polite"></p>
+      </section>
+
+      <section>
         <h3>Réglages</h3>
         <label class="row">Prénom <input id="pname" maxlength="20" value="${escapeHtml(state.name)}"></label>
         <label class="row"><input type="checkbox" id="snd" ${state.sound ? 'checked' : ''}> Effets sonores</label>
@@ -961,10 +1032,71 @@ function renderParent() {
   app.querySelector('#snd').addEventListener('change', (e) => { state.sound = e.target.checked; persist(); });
   app.querySelector('#auto').addEventListener('change', (e) => { state.autoSpeak = e.target.checked; persist(); });
   app.querySelector('#newpin').addEventListener('click', () => { state.pin = null; persist(); renderPinGate(); });
+  bindBackup();
   app.querySelector('#reset').addEventListener('click', () => {
-    if (confirm('Effacer toutes les étoiles, trophées, aliens et niveaux ? Cette action est définitive.')) { state = Store.reset(state); persist(); renderParent(); }
+    if (confirm('Effacer toutes les étoiles, trophées, aliens et niveaux ? Cette action est définitive.')) { state = Store.reset(state); Store.clearMission(); persist(); renderParent(); }
   });
 }
+
+// Sauvegarde : fichier à télécharger ou code à copier ; restauration depuis l'un ou l'autre.
+function bindBackup() {
+  const msg = app.querySelector('#backup-msg');
+  const say = (text, ok = true) => { msg.textContent = text; msg.className = `note ${ok ? 'ok' : 'ko'}`; };
+  const stamp = () => { state.lastBackup = todayStr(); persist(); };
+
+  isProtected().then((p) => {
+    const el = app.querySelector('#protect-status');
+    if (el) el.textContent = p ? '🛡️ Ce navigateur s\'est engagé à ne pas effacer la progression automatiquement.'
+      : p === false ? 'ℹ️ Ce navigateur peut effacer les données s\'il manque de place : pense à faire une sauvegarde de temps en temps.' : '';
+  });
+
+  app.querySelector('#backup-file').addEventListener('click', () => {
+    const blob = new Blob([Store.exportBackup(state)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `fusee-maths-${(state.name || 'sauvegarde').normalize('NFD').replace(/[^\w-]+/g, '')}-${todayStr()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    stamp(); say('Sauvegarde téléchargée. Garde ce fichier précieusement (dans tes fichiers, ou envoie-le toi par e-mail).');
+  });
+
+  app.querySelector('#backup-code').addEventListener('click', async () => {
+    const code = Store.backupCode(state);
+    try {
+      await navigator.clipboard.writeText(code);
+      stamp(); say('Code copié ! Colle-le dans une note ou un e-mail pour le garder.');
+    } catch {
+      const area = app.querySelector('#restore-code');
+      area.value = code; area.select();
+      stamp(); say('Le code est affiché ci-dessus : sélectionne-le et copie-le pour le garder.');
+    }
+  });
+
+  const restore = (text) => {
+    let next;
+    try { next = Store.importBackup(text, state); } catch (e) { return say(e.message, false); }
+    const summary = `${next.name || 'sans prénom'} · ${next.stars} étoile${next.stars > 1 ? 's' : ''} · ${next.missions} mission${next.missions > 1 ? 's' : ''}`;
+    if (!confirm(`Remplacer la progression actuelle par cette sauvegarde ?\n\n${summary}`)) return;
+    state = next; Store.clearMission(); persist(); renderParent();
+    app.querySelector('#backup-msg').textContent = `✅ Progression restaurée : ${summary}.`;
+  };
+  app.querySelector('#restore-file').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    file.text().then(restore, () => say('Impossible de lire ce fichier.', false));
+    e.target.value = '';
+  });
+  app.querySelector('#restore-go').addEventListener('click', () => {
+    const v = app.querySelector('#restore-code').value.trim();
+    if (v) restore(v); else say('Colle d\'abord un code de sauvegarde.', false);
+  });
+}
+
+// L'appli passe en arrière-plan (téléphone verrouillé, changement d'appli) : on enregistre
+// la mission en cours avec le temps restant au chronomètre.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && mission && !mission.arcade) Store.saveMission(mission);
+});
 
 const routes = { home: renderHome, trophies: renderTrophies, parent: renderPinGate };
 

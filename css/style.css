@@ -538,3 +538,17 @@ table.month { border-collapse: collapse; font-weight: 700; font-variant-numeric:
   .beam { left: calc(4% + 150px); right: calc(5% + 160px); bottom: calc(6% + 58px); }
   .stage { height: 360px; }
 }
+
+/* Protection de la progression */
+.safety { background: #fff4d6; color: #4a3300; border: 2px solid #ffc93c; border-radius: 16px; padding: 10px 14px; margin: 0 auto 12px; max-width: 560px; text-align: left; }
+.safety p { margin: 4px 0 8px; font-size: .9em; }
+.safety .btn { padding: .3em 1em; font-size: .9em; background: #fff; color: #4a3300; border-color: #ffc93c; }
+.resume { display: flex; align-items: center; gap: 10px; background: #ffffff1c; border: 2px solid #3ddc84; border-radius: 18px; padding: 8px 12px; margin: 0 auto 14px; max-width: 560px; }
+.resume > div { flex: 1; display: flex; flex-direction: column; text-align: left; }
+.resume small { color: #d6d2ff; }
+.resume .btn { padding: .4em .9em; }
+.parent h4 { margin: 14px 0 4px; }
+.parent textarea { width: 100%; font: inherit; font-size: .85em; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--line); margin-top: 8px; resize: vertical; }
+.file-btn { cursor: pointer; }
+.note.ok { color: #1d7a45; font-weight: 700; }
+.note.ko { color: var(--bad); font-weight: 700; }

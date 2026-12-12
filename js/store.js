@@ -73,25 +73,29 @@ function defaults() {
     badges: [], history: [], lastDay: null, streak: 0, bestStreak: 0,
     daily: { date: null, count: 0 }, goalsMet: 0,
     pin: null, sound: true, autoSpeak: false, tables: null, flashTimer: true, answerMode: 'tiles',
+    lastBackup: null, iosTipSeen: false, // dernière sauvegarde téléchargée ; conseil iPhone déjà lu
   };
 }
 
-export function load() {
+// Remet une progression enregistrée (ou importée) au format actuel.
+export function fromSaved(saved) {
   const d = defaults();
+  // Notions du temps déplacées de Géomia vers Chronos.
+  const renamed = { g_clock: 't_clock', g_calendar: 't_calendar', g_duration: 't_duration' };
+  for (const [from, to] of Object.entries(renamed)) {
+    if (saved.skills && saved.skills[from]) { saved.skills[to] = saved.skills[from]; delete saved.skills[from]; }
+    if (saved.review) saved.review = saved.review.map((id) => renamed[id] || id);
+  }
+  const planets = Object.fromEntries(PLANETS.map((p) => [p.id, { ...d.planets[p.id], ...(saved.planets || {})[p.id] }]));
+  return { ...d, ...saved, planets, records: { ...d.records, ...saved.records } };
+}
+
+export function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return d;
-    const saved = JSON.parse(raw);
-    // Notions du temps déplacées de Géomia vers Chronos.
-    const renamed = { g_clock: 't_clock', g_calendar: 't_calendar', g_duration: 't_duration' };
-    for (const [from, to] of Object.entries(renamed)) {
-      if (saved.skills && saved.skills[from]) { saved.skills[to] = saved.skills[from]; delete saved.skills[from]; }
-      if (saved.review) saved.review = saved.review.map((id) => renamed[id] || id);
-    }
-    const planets = Object.fromEntries(PLANETS.map((p) => [p.id, { ...d.planets[p.id], ...(saved.planets || {})[p.id] }]));
-    return { ...d, ...saved, planets, records: { ...d.records, ...saved.records } };
+    return raw ? fromSaved(JSON.parse(raw)) : defaults();
   } catch {
-    return d;
+    return defaults();
   }
 }
 
@@ -215,4 +219,74 @@ export function finishMission(state, m) {
   state.badges.push(...newBadges.map((b) => b.id));
   const newRockets = ROCKETS.filter((r) => r.stars > starsBefore && r.stars <= state.stars);
   return { stars, levelUp, mastered, advanced, newBadges, newRockets, newAlien, goalReached };
+}
+
+// ------------------------------------------------------------------ Sauvegarde et restauration
+// Fichier ou code de sauvegarde, pour changer d'appareil ou se protéger d'un effacement du navigateur.
+// Le code parent n'est pas exporté.
+const BACKUP_APP = 'fusee-maths';
+
+export function exportBackup(state) {
+  const { pin, ...data } = state;
+  return JSON.stringify({ app: BACKUP_APP, version: 1, date: todayStr(), state: data });
+}
+
+const toBase64 = (text) => {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+const fromBase64 = (code) => new TextDecoder().decode(Uint8Array.from(atob(code.replace(/\s+/g, '')), (c) => c.charCodeAt(0)));
+
+// Code à copier-coller (le même contenu que le fichier, en une ligne).
+export const backupCode = (state) => toBase64(exportBackup(state));
+
+// Lit un fichier ou un code de sauvegarde. Renvoie la progression, ou lance une erreur lisible.
+export function importBackup(text, current) {
+  let data;
+  const raw = String(text || '').trim();
+  try {
+    data = JSON.parse(raw.startsWith('{') ? raw : fromBase64(raw));
+  } catch {
+    throw new Error('Ce fichier ou ce code n\'est pas une sauvegarde de Fusée Maths.');
+  }
+  const saved = data && data.app === BACKUP_APP ? data.state : null;
+  if (!saved || typeof saved !== 'object' || typeof saved.stars !== 'number' || !saved.planets) {
+    throw new Error('Ce fichier ou ce code n\'est pas une sauvegarde de Fusée Maths.');
+  }
+  // Le code parent reste celui de cet appareil.
+  return { ...fromSaved(saved), pin: current ? current.pin : null };
+}
+
+// ------------------------------------------------------------------ Mission en cours
+// La mission est enregistrée à chaque question : si l'application est fermée (téléphone verrouillé,
+// changement d'appli), on peut la reprendre au retour au lieu de la perdre.
+const MISSION_KEY = 'fusee-maths-mission';
+const MISSION_MAX_AGE = 2 * 24 * 3600 * 1000; // au-delà de 2 jours, la mission est oubliée
+
+export function saveMission(m) {
+  try {
+    const left = m.deadline ? Math.max(0, m.deadline - Date.now()) : m.left ?? null;
+    const snap = {
+      planetId: m.planetId, kind: m.kind, node: m.node, questions: m.questions, idx: m.idx,
+      score: m.score, hits: m.hits, results: m.results, foe: m.foe, theme: m.theme, left, savedAt: Date.now(),
+    };
+    localStorage.setItem(MISSION_KEY, JSON.stringify(snap));
+  } catch { /* stockage indisponible */ }
+}
+
+export function loadMission() {
+  try {
+    const m = JSON.parse(localStorage.getItem(MISSION_KEY));
+    if (!m || !Array.isArray(m.questions) || m.idx >= m.questions.length || Date.now() - m.savedAt > MISSION_MAX_AGE) return null;
+    if (m.left === 0) return null; // chronomètre écoulé
+    return m;
+  } catch {
+    return null;
+  }
+}
+
+export function clearMission() {
+  try { localStorage.removeItem(MISSION_KEY); } catch { /* rien à faire */ }
 }
