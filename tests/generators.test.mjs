@@ -30,6 +30,18 @@ for (const skill of SKILLS) {
       if (!q.prompt || !q.hint || !q.explain) fail(`${where}: texte manquant`, q);
       if (/\bde [aeiouéœ]/i.test(q.prompt + q.hint)) fail(`${where}: élision manquante (de → d')`, q);
       if (/undefined|NaN/.test(q.prompt + q.explain + q.hint + (q.visual || '') + (q.say || ''))) fail(`${where}: undefined/NaN`, q);
+      // Clarté des énoncés : montants avec centimes, accords, fractions et rangs sans ambiguïté.
+      const text = shown.replace(/\s+/g, ' ');
+      if (/\d,\d €/.test(text.replace(/ /g, ''))) fail(`${where}: montant en euros avec un seul chiffre après la virgule`, q);
+      if (/\b(maisons|places|baguettes|bouteilles) alignés|Combien coûtent 1 |un seul (place|baguette|bouteille)|Chaque nouveau maison/.test(text)) fail(`${where}: faute d'accord`, q);
+      const frac = q.prompt.match(/<span class="fr"><span>(\d+)<\/span><span>(\d+)<\/span><\/span> de /);
+      if (frac && +frac[1] % +frac[2] === 0) fail(`${where}: fraction égale à un entier (« 6/3 de … »)`, q);
+      const cnt = skill.id === 'd_rank' && q.prompt.match(/de <b>(dixièmes|centièmes|millièmes)<\/b> y a-t-il en tout dans <b>([\d ,]+)<\/b>/);
+      if (cnt) {
+        const k = { dixièmes: 10, centièmes: 100, millièmes: 1000 }[cnt[1]], x = Number(cnt[2].replace(/ /g, '').replace(',', '.'));
+        if (Math.abs(x * k - q.answer) > 1e-6) fail(`${where}: « combien de ${cnt[1]} en tout » ambigu (${cnt[2]} → ${q.answer})`, q);
+      }
+      if (/Une piscine mesure \d/.test(text)) fail(`${where}: situation irréaliste`, q);
       if (q.type === 'numpad') {
         const t = answerTiles(q);
         if (t.length !== 4 || new Set(t).size !== 4 || !t.includes(q.answer) || t.some((v) => v < 0 || decimals(v) > 4)) fail(`${where}: tuiles invalides ${t}`, q);

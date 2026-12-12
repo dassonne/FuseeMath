@@ -23,6 +23,9 @@ export function fmt(n) {
   return int.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (dec ? ',' + dec : '');
 }
 
+// Montant en euros : 12 € ou 4,40 € (toujours deux chiffres après la virgule).
+export const eur = (x) => (Number.isInteger(x) ? fmt(x) : fmt(Number(x).toFixed(2)));
+
 // Arrondi exact pour les calculs sur les décimaux (évite 0,1 + 0,2 = 0,30000000000000004).
 export const dec = (x, places = 3) => Number(Math.round(Number(x + 'e' + places)) + 'e-' + places);
 

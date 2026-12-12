@@ -10,7 +10,7 @@
 //
 // Même format de question que pour le CE1 (voir skills.js). En plus :
 //   decimal: true → réponse décimale au pavé numérique (touche virgule).
-import { rand, pick, chance, shuffle, sample, fmt, dec, NAMES, fracHtml, fractionWords, ordinal } from './util.js';
+import { rand, pick, chance, shuffle, sample, fmt, eur, dec, NAMES, fracHtml, fractionWords, ordinal } from './util.js';
 import * as V from './visuals.js';
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
@@ -60,13 +60,17 @@ const decimaux = [
       if (decPart % 10 === 0) decPart += 1;
       if (L >= 2 && chance(0.4)) {
         // « Le chiffre des centièmes » n'est pas « le nombre de centièmes » (exemple : 1,27).
-        const n = dec(rand(1, 99) + decPart / 10 ** places);
+        // Le nombre a autant de décimales que le rang demandé : le compte tombe juste
+        // (« combien de dixièmes dans 3,1 » → 31, sans ambiguïté sur les « dixièmes entiers »).
         const p = -rand(1, places);
-        const count = Math.floor(dec(n * 10 ** -p));
+        let last = rand(1, 10 ** -p - 1);
+        if (last % 10 === 0) last += 1;
+        const n = dec(rand(1, 99) + last / 10 ** -p);
+        const count = Math.round(dec(n * 10 ** -p));
         return {
           prompt: `Combien de <b>${RANKS[p]}</b> y a-t-il en tout dans <b>${fmt(n)}</b> ?`, type: 'numpad', answer: count,
           hint: `Attention : on ne demande pas le chiffre des ${RANKS[p]}, mais combien de ${RANKS[p]} il y a en tout. 1 unité = ${fmt(10 ** -p)} ${RANKS[p]}.`,
-          explain: `${fmt(n)} = ${fmt(dec(n * 10 ** -p))} ${RANKS[p]} : il y a <b>${fmt(count)}</b> ${RANKS[p]} entiers dans ce nombre.`,
+          explain: `${fmt(n)} = <b>${fmt(count)}</b> ${RANKS[p]}, car 1 unité = ${fmt(10 ** -p)} ${RANKS[p]}.`,
         };
       }
       const intPart = rand(1, L >= 3 ? 9999 : 999);
@@ -346,8 +350,8 @@ const decimaux = [
       if (chance(0.4)) {
         const price = pick([2, 3, 4, 5]), len = dec(rand(11, 99) / 10), paid = dec(price * len);
         return {
-          prompt: `Léo achète du tissu à ${price} € le mètre. Il paie ${fmt(paid)} €. Quelle longueur de tissu a-t-il achetée ?`, type: 'numpad', answer: len, decimal: true, suffix: 'm',
-          hint: `On cherche combien de fois ${price} € est contenu dans ${fmt(paid)} € : c'est une division.`,
+          prompt: `Léo achète du tissu à ${price} € le mètre. Il paie ${eur(paid)} €. Quelle longueur de tissu a-t-il achetée ?`, type: 'numpad', answer: len, decimal: true, suffix: 'm',
+          hint: `On cherche combien de fois ${price} € est contenu dans ${eur(paid)} € : c'est une division.`,
           explain: `${fmt(paid)} ÷ ${price} = <b>${fmt(len)}</b> m (vérification : ${fmt(len)} × ${price} = ${fmt(paid)})`,
         };
       }
@@ -418,7 +422,9 @@ const fractions = [
   {
     id: 'f_of', label: 'Fraction d\'un nombre (2/5 de 60)', minLevel: 2,
     gen(L) {
-      const d = pick([2, 3, 4, 5, 6, 8, 10]), n = rand(1, L >= 4 ? 2 * d : d - 1), q = rand(2, L >= 3 ? 30 : 12), x = d * q;
+      const d = pick([2, 3, 4, 5, 6, 8, 10]), q = rand(2, L >= 3 ? 30 : 12), x = d * q;
+      let n; // fraction irréductible, jamais égale à un entier (pas de « 6/3 de 21 »)
+      do { n = rand(1, L >= 4 ? 2 * d : d - 1); } while (gcd(n, d) !== 1 || n % d === 0);
       const [what, unit] = pick([['élèves', ''], ['€', ' €'], ['km', ' km'], ['minutes', ' min'], ['bonbons', '']]);
       const ans = n * q;
       return {
@@ -507,7 +513,7 @@ const fractions = [
         const N = pick([10, 20, 25, 50, 200, 400]), unit = N / gcd(N, 100), k = unit * rand(1, Math.floor((N - 1) / unit));
         const ans = (k * 100) / N;
         return {
-          prompt: `Dans un collège de ${N} élèves, ${k} sont demi-pensionnaires. Quel pourcentage des élèves cela représente-t-il ?`, type: 'numpad', answer: ans, suffix: '%',
+          prompt: `Dans ${N <= 30 ? 'une classe' : N <= 50 ? 'un club de sport' : 'un collège'} de ${N} élèves, ${k} sont demi-pensionnaires. Quel pourcentage des élèves cela représente-t-il ?`, type: 'numpad', answer: ans, suffix: '%',
           hint: `Cherche combien cela ferait pour 100 élèves : ${F(k, N)} = ${F('?', 100)}.`,
           explain: `${F(k, N)} = ${F(ans, 100)} = <b>${ans} %</b>`,
         };
@@ -576,7 +582,13 @@ const fractions = [
 ];
 
 // ---------------------------------------------------------------- Algébra : problèmes et proportionnalité
-const ITEMS6 = [['cahier', 'cahiers'], ['stylo', 'stylos'], ['ticket de bus', 'tickets de bus'], ['croissant', 'croissants'], ['place de cinéma', 'places de cinéma']];
+// Objets du quotidien et fourchette de prix réaliste (en €) ; f : nom féminin.
+const ITEMS6 = [
+  { one: 'cahier', many: 'cahiers', lo: 1.5, hi: 4 }, { one: 'stylo', many: 'stylos', lo: 0.5, hi: 3 },
+  { one: 'ticket de bus', many: 'tickets de bus', lo: 1.5, hi: 2.5 }, { one: 'croissant', many: 'croissants', lo: 0.9, hi: 1.6 },
+  { one: 'place de cinéma', many: 'places de cinéma', lo: 6, hi: 12, f: true }, { one: 'baguette', many: 'baguettes', lo: 0.9, hi: 1.5, f: true },
+  { one: 'livre de poche', many: 'livres de poche', lo: 5, hi: 9 }, { one: 'bouteille d\'eau', many: 'bouteilles d\'eau', lo: 0.5, hi: 1.5, f: true },
+];
 
 const algebre = [
   {
@@ -612,7 +624,7 @@ const algebre = [
         ['Une imprimante imprime 20 pages par minute. Le nombre de pages imprimées est-il proportionnel à la durée ?', true, 'C\'est toujours 20 pages par minute.'],
         ['Un paquet de gâteaux coûte 1,20 €, mais le lot de 4 paquets est en promotion. Le prix est-il proportionnel au nombre de paquets ?', false, 'Avec la promotion, 4 paquets ne coûtent pas 4 × 1,20 €.'],
         ['Une voiture roule à vitesse constante. La distance parcourue est-elle proportionnelle à la durée du trajet ?', true, 'À vitesse constante, 2 fois plus de temps donne 2 fois plus de distance.'],
-        ['Le nombre de voitures au péage entre 7 h et 7 h 15 permet-il de prévoir celui entre 12 h et 12 h 30 ?', false, 'La circulation n\'est pas la même à toute heure de la journée.'],
+        ['Au péage, 150 voitures passent entre 7 h et 7 h 15. Le nombre de voitures qui passent est-il proportionnel à la durée, quelle que soit l\'heure ?', false, 'La circulation n\'est pas la même à toute heure de la journée : on ne peut pas en déduire le nombre de voitures entre 12 h et 12 h 30.'],
         ['Le périmètre d\'un carré est-il proportionnel à la longueur de son côté ?', true, 'Périmètre = 4 × côté : on multiplie toujours par 4.'],
         ['La température extérieure est-elle proportionnelle à l\'heure de la journée ?', false, 'La température monte puis redescend : ce n\'est pas proportionnel.'],
         ['Un robinet débite 12 litres par minute. Le volume d\'eau est-il proportionnel à la durée ?', true, 'C\'est toujours 12 litres par minute.'],
@@ -627,22 +639,25 @@ const algebre = [
   {
     id: 'a_prop', label: 'Proportionnalité : calculer une quantité', minLevel: 1,
     gen(L) {
-      const [one, many] = pick(ITEMS6);
       if (L >= 3 && chance(0.5)) {
         const m1 = pick([2, 2.5, 4, 5]), u = dec(rand(11, 49) / 10), price1 = dec(u * m1), m2 = dec(rand(3, 15) / 2), ans = dec(u * m2);
         return {
-          prompt: `Des pommes de terre sont vendues au poids. ${fmt(m1)} kg coûtent ${fmt(price1)} €. Combien coûtent ${fmt(m2)} kg ?`, type: 'numpad', answer: ans, decimal: true, suffix: '€',
-          hint: `Cherche d'abord le prix d'un kilo : ${fmt(price1)} ÷ ${fmt(m1)}.`,
-          explain: `1 kg coûte ${fmt(price1)} ÷ ${fmt(m1)} = ${fmt(u)} €. ${fmt(m2)} kg coûtent ${fmt(m2)} × ${fmt(u)} = <b>${fmt(ans)}</b> €`,
+          prompt: `Des pommes de terre sont vendues au poids. ${fmt(m1)} kg coûtent ${eur(price1)} €. Combien coûtent ${fmt(m2)} kg ?`, type: 'numpad', answer: ans, decimal: true, suffix: '€',
+          hint: `Cherche d'abord le prix d'un kilo : ${eur(price1)} ÷ ${fmt(m1)}.`,
+          explain: `1 kg coûte ${eur(price1)} ÷ ${fmt(m1)} = ${eur(u)} €. ${fmt(m2)} kg coûtent ${fmt(m2)} × ${eur(u)} = <b>${eur(ans)}</b> €`,
         };
       }
-      const q1 = pick([2, 4, 5, 10]), u = L === 1 ? rand(2, 9) : dec(rand(4, 30) / 2), p1 = dec(q1 * u);
+      // Au niveau 1, prix unitaire entier ; ensuite, prix en dixièmes d'euro dans la fourchette de l'objet.
+      const it = pick(L === 1 ? ITEMS6.filter((x) => Math.floor(x.hi) >= Math.ceil(x.lo)) : ITEMS6);
+      const { one, many, f } = it;
+      const q1 = pick([2, 4, 5, 10]);
+      const u = L === 1 ? rand(Math.ceil(it.lo), Math.floor(it.hi)) : dec(rand(Math.round(it.lo * 10), Math.round(it.hi * 10)) / 10), p1 = dec(q1 * u);
       const q2 = pick([q1 * 2, q1 * 3, q1 + q1 / 2, q1 / 2, q1 * 10].filter((v) => Number.isInteger(v) && v !== q1));
       const ans = dec(q2 * u);
       return {
-        prompt: `${q1} ${many} coûtent ${fmt(p1)} €. Combien coûtent ${q2} ${q2 > 1 ? many : one} ?`, type: 'numpad', answer: ans, decimal: !Number.isInteger(ans), suffix: '€',
-        hint: q2 % q1 === 0 ? `${q2}, c'est ${q2 / q1} fois ${q1}.` : `Passe par le prix ${q2 === q1 / 2 ? 'de la moitié' : 'd\'un seul ' + one}, ou décompose ${q2} = ${q1} + ${q2 - q1}.`,
-        explain: `1 ${one} coûte ${fmt(p1)} ÷ ${q1} = ${fmt(u)} €, donc ${q2} coûtent ${q2} × ${fmt(u)} = <b>${fmt(ans)}</b> €`,
+        prompt: `${q1} ${many} coûtent ${eur(p1)} €. ${q2 > 1 ? `Combien coûtent ${q2} ${many}` : `Combien coûte ${f ? 'une' : 'un'} ${one}`} ?`, type: 'numpad', answer: ans, decimal: !Number.isInteger(ans), suffix: '€',
+        hint: q2 % q1 === 0 ? `${q2}, c'est ${q2 / q1} fois ${q1}.` : `Passe par le prix ${q2 === q1 / 2 ? 'de la moitié' : (f ? 'd\'une seule ' : 'd\'un seul ') + one}, ou décompose ${q2} = ${q1} + ${q2 - q1}.`,
+        explain: `${f ? 'Une' : 'Un'} ${one} coûte ${eur(p1)} ÷ ${q1} = ${eur(u)} €, donc ${q2} ${q2 > 1 ? 'coûtent' : 'coûte'} ${q2} × ${eur(u)} = <b>${eur(ans)}</b> €`,
       };
     },
   },
@@ -668,14 +683,14 @@ const algebre = [
   {
     id: 'a_pattern', label: 'Motifs évolutifs (allumettes)', minLevel: 2,
     gen(L) {
-      const [what, first, step] = pick([['maisons', 6, 5], ['carrés', 4, 3], ['triangles', 3, 2], ['hexagones', 6, 5]]);
+      const [what, first, step, fem] = pick([['maisons', 6, 5, true], ['carrés', 4, 3], ['triangles', 3, 2], ['hexagones', 6, 5]]);
       const n = L === 2 ? rand(4, 6) : rand(10, 30);
       const ans = first + (n - 1) * step;
       return {
-        prompt: `On fabrique des ${what} alignés avec des allumettes : ${first} allumettes pour 1, ${first + step} pour 2, ${first + 2 * step} pour 3… Combien faut-il d'allumettes pour <b>${n} ${what}</b> ?`,
+        prompt: `On fabrique des ${what} ${fem ? 'alignées' : 'alignés'} avec des allumettes : ${first} allumettes pour 1, ${first + step} pour 2, ${first + 2 * step} pour 3… Combien faut-il d'allumettes pour <b>${n} ${what}</b> ?`,
         visual: V.table([`Nombre ${de(what)}`, '1', '2', '3', '…', String(n)], [['Allumettes', String(first), String(first + step), String(first + 2 * step), '…', '<b class="slot">?</b>']]),
         type: 'numpad', answer: ans,
-        hint: `Chaque nouveau ${what.slice(0, -1)} ajoute ${step} allumettes. Le premier en demande ${first}.`,
+        hint: `${fem ? 'Chaque nouvelle' : 'Chaque nouveau'} ${what.slice(0, -1)} ajoute ${step} allumettes. ${fem ? 'La première' : 'Le premier'} en demande ${first}.`,
         explain: `${first} + ${n - 1} × ${step} = <b>${ans}</b> allumettes`,
       };
     },
@@ -687,7 +702,7 @@ const algebre = [
       if (L >= 4 && chance(0.4)) {
         const real = dec(k * cm);
         return {
-          prompt: `Sur un plan, 1 cm représente ${k} m dans la réalité. Une piscine mesure ${fmt(real)} m de long. Quelle est sa longueur sur le plan ?`, type: 'numpad', answer: cm, decimal: true, suffix: 'cm',
+          prompt: `Sur un plan, 1 cm représente ${k} m dans la réalité. ${pick(['Un parc', 'Un lac', 'Un stade', 'Un champ'])} mesure ${fmt(real)} m de long. Quelle est sa longueur sur le plan ?`, type: 'numpad', answer: cm, decimal: true, suffix: 'cm',
           hint: `Combien de fois ${k} m dans ${fmt(real)} m ?`, explain: `${fmt(real)} ÷ ${k} = <b>${fmt(cm)}</b> cm`,
         };
       }
@@ -704,10 +719,10 @@ const algebre = [
       const ask = pick(['pastèque', 'ananas']);
       const ans = ask === 'pastèque' ? p : a;
       return {
-        prompt: `2 pastèques et 1 ananas coûtent ${fmt(dec(2 * p + a))} €. 1 pastèque et 1 ananas coûtent ${fmt(dec(p + a))} €. Quel est le prix ${ask === 'ananas' ? 'd\'un ananas' : 'd\'une pastèque'} ?`,
+        prompt: `2 pastèques et 1 ananas coûtent ${eur(dec(2 * p + a))} €. 1 pastèque et 1 ananas coûtent ${eur(dec(p + a))} €. Quel est le prix ${ask === 'ananas' ? 'd\'un ananas' : 'd\'une pastèque'} ?`,
         type: 'numpad', answer: ans, decimal: !Number.isInteger(ans), suffix: '€',
         hint: 'Compare les deux achats : qu\'est-ce que le premier a en plus du second ?',
-        explain: `Le 1er achat a une pastèque de plus : 1 pastèque = ${fmt(dec(2 * p + a))} − ${fmt(dec(p + a))} = ${fmt(p)} €. 1 ananas = ${fmt(dec(p + a))} − ${fmt(p)} = ${fmt(a)} €. Réponse : <b>${fmt(ans)}</b> €`,
+        explain: `Le 1er achat a une pastèque de plus : 1 pastèque = ${eur(dec(2 * p + a))} − ${eur(dec(p + a))} = ${eur(p)} €. 1 ananas = ${eur(dec(p + a))} − ${eur(p)} = ${eur(a)} €. Réponse : <b>${eur(ans)}</b> €`,
       };
     },
   },
@@ -864,7 +879,7 @@ const geometrie = [
       if (chance(0.35)) {
         const [what, ans] = pick([['d\'une droite', 'une droite'], ['d\'un segment', 'un segment de même longueur'], ['d\'un cercle', 'un cercle de même rayon'], ['d\'un point de l\'axe', 'lui-même']]);
         return {
-          prompt: `Par une symétrie axiale, le symétrique ${what} est…`, type: 'choice',
+          prompt: `Par une symétrie axiale, le symétrique ${what} est toujours…`, type: 'choice',
           choices: mc(ans, ['une droite', 'un segment de même longueur', 'un cercle de même rayon', 'lui-même', 'un segment deux fois plus long']), answer: ans,
           hint: 'Plie la feuille le long de l\'axe : les figures se superposent exactement.', explain: `Le symétrique ${what} est <b>${ans}</b>.`,
         };
@@ -1023,8 +1038,8 @@ const donnees = [
         ['Obtenir 10 fois de suite 1 avec un dé', 'Très peu probable'],
         ['Tirer une bille rouge dans un sac qui ne contient que des billes rouges', 'Certain (1)'],
         ['Tirer une bille verte dans un sac de billes rouges et bleues', 'Impossible (0)'],
-        ['Obtenir 6 avec un dé à six faces', 'Très peu probable'],
-        ['Obtenir un nombre plus petit que 6 avec un dé à six faces', 'Très probable'],
+        ['Tirer la seule bille bleue d\'un sac de 100 billes', 'Très peu probable'],
+        ['Tirer une bille rouge dans un sac de 99 billes rouges et 1 bille bleue', 'Très probable'],
       ]);
       return {
         prompt: `Place cet évènement sur l'échelle des probabilités : <b>${ev}</b>.`, type: 'choice',
