@@ -2,7 +2,8 @@
 import { PLANETS, planetsFor, factKey } from './skills.js';
 import { todayStr, dayStr } from './util.js';
 
-const KEY = 'fusee-maths-v1';
+const KEY = 'fusee-maths-v1'; // ancienne sauvegarde (un seul joueur), reprise au premier lancement
+const MISSION_KEY = 'fusee-maths-mission';
 export const MISSION_SIZE = 5;
 export const XP_TO_BOSS = 3; // étapes réussies avant d'affronter le boss du niveau
 export const PASS_SCORE = 3; // réponses justes du premier coup (sur 5) pour réussir une étape
@@ -75,7 +76,7 @@ export const BADGES = [
 
 function defaults() {
   return {
-    name: '', grade: 'ce1', rocket: 'rouge', stars: 0, missions: 0, perfect: 0, bossWins: 0, flashWins: 0,
+    id: null, name: '', grade: 'ce1', rocket: 'rouge', stars: 0, missions: 0, perfect: 0, bossWins: 0, flashWins: 0,
     planets: Object.fromEntries(PLANETS.map((p) => [p.id, { level: 1, xp: 0, played: 0, master: false, nodes: {} }])),
     skills: {}, // id -> { attempts, firstTry, last }
     review: [], // notions ratées récemment, reproposées en priorité
@@ -84,8 +85,8 @@ function defaults() {
     records: { flash: 0, tables: 0, memory: 0, virgule: 0, memory6: 0 }, // meilleurs scores des défis (memory : moins de coups)
     badges: [], history: [], lastDay: null, streak: 0, bestStreak: 0,
     daily: { date: null, count: 0 }, goalsMet: 0,
-    pin: null, sound: true, autoSpeak: false, tables: null, flashTimer: true, answerMode: 'tiles',
-    lastBackup: null, iosTipSeen: false, // dernière sauvegarde téléchargée ; conseil iPhone déjà lu
+    sound: true, autoSpeak: false, tables: null, flashTimer: true, answerMode: 'tiles',
+    iosTipSeen: false, // conseil iPhone déjà lu
   };
 }
 
@@ -99,24 +100,94 @@ export function fromSaved(saved) {
     if (saved.review) saved.review = saved.review.map((id) => renamed[id] || id);
   }
   const planets = Object.fromEntries(PLANETS.map((p) => [p.id, { ...d.planets[p.id], ...(saved.planets || {})[p.id] }]));
-  return { ...d, ...saved, planets, records: { ...d.records, ...saved.records } };
+  const { pin, lastBackup, ...rest } = saved; // désormais communs à l'appareil
+  return { ...d, ...rest, planets, records: { ...d.records, ...saved.records } };
 }
 
-export function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? fromSaved(JSON.parse(raw)) : defaults();
-  } catch {
-    return defaults();
+// ------------------------------------------------------------------ Joueurs
+// Plusieurs enfants peuvent jouer sur le même appareil : chacun a sa propre progression.
+// INDEX = { ids: [...], current, pin, lastBackup } ; chaque joueur est rangé sous PROFILE_KEY + id.
+const INDEX_KEY = 'fusee-maths-profiles';
+const PROFILE_KEY = 'fusee-maths-p-';
+export const MAX_PROFILES = 6;
+
+const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* stockage indisponible : on continue sans sauvegarder */ } };
+const remove = (key) => { try { localStorage.removeItem(key); } catch { /* rien à faire */ } };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// Lit l'index des joueurs. La première fois, l'ancienne progression (un seul joueur) devient le premier joueur.
+function index() {
+  const idx = read(INDEX_KEY);
+  if (idx && Array.isArray(idx.ids)) return { pin: null, lastBackup: null, current: null, ...idx };
+  const fresh = { ids: [], current: null, pin: null, lastBackup: null };
+  const old = read(KEY);
+  if (old && typeof old === 'object' && (old.name || old.missions)) {
+    const id = newId();
+    const { pin, lastBackup, ...rest } = old;
+    Object.assign(fresh, { ids: [id], current: id, pin: pin || null, lastBackup: lastBackup || null });
+    write(PROFILE_KEY + id, { ...rest, id });
+    const mission = read(MISSION_KEY);
+    if (mission) { write(MISSION_KEY + '-' + id, mission); remove(MISSION_KEY); }
   }
+  write(INDEX_KEY, fresh);
+  return fresh;
+}
+const setIndex = (patch) => write(INDEX_KEY, { ...index(), ...patch });
+const currentId = () => index().current;
+
+function loadProfile(id) {
+  const saved = read(PROFILE_KEY + id);
+  return saved && typeof saved === 'object' ? fromSaved({ ...saved, id }) : null;
+}
+
+// Tous les joueurs de l'appareil, dans l'ordre de création.
+export function profiles() {
+  return index().ids.map(loadProfile).filter(Boolean);
+}
+
+// Joueur en cours. Sans joueur, une progression vierge (pas encore enregistrée).
+export function load() {
+  const id = currentId();
+  return (id && loadProfile(id)) || defaults();
 }
 
 export function save(state) {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* stockage indisponible : on continue sans sauvegarder */ }
+  if (!state.id) state.id = newId();
+  const { pin, ...data } = state;
+  write(PROFILE_KEY + state.id, data);
+  const idx = index();
+  if (!idx.ids.includes(state.id)) idx.ids.push(state.id);
+  idx.current = state.id;
+  write(INDEX_KEY, idx);
 }
 
+// Nouveau joueur : progression vierge, enregistrée au premier save().
+export const newProfile = () => defaults();
+
+export function switchProfile(id) {
+  const state = loadProfile(id);
+  if (state) setIndex({ current: id });
+  return state;
+}
+
+export function deleteProfile(id) {
+  const idx = index();
+  remove(PROFILE_KEY + id);
+  remove(MISSION_KEY + '-' + id);
+  idx.ids = idx.ids.filter((x) => x !== id);
+  if (idx.current === id) idx.current = idx.ids[0] || null;
+  write(INDEX_KEY, idx);
+}
+
+// Code parent et date de dernière sauvegarde : communs à l'appareil.
+export const getPin = () => index().pin;
+export const setPin = (pin) => setIndex({ pin });
+export const lastBackup = () => index().lastBackup;
+export const stampBackup = () => setIndex({ lastBackup: todayStr() });
+
 export function reset(state) {
-  const keep = { name: state.name, grade: state.grade, pin: state.pin, sound: state.sound, autoSpeak: state.autoSpeak, tables: state.tables, flashTimer: state.flashTimer, answerMode: state.answerMode };
+  const keep = { id: state.id, name: state.name, grade: state.grade, rocket: state.rocket, sound: state.sound, autoSpeak: state.autoSpeak, tables: state.tables, flashTimer: state.flashTimer, answerMode: state.answerMode, iosTipSeen: state.iosTipSeen };
   return { ...defaults(), ...keep };
 }
 
@@ -234,13 +305,13 @@ export function finishMission(state, m) {
 }
 
 // ------------------------------------------------------------------ Sauvegarde et restauration
-// Fichier ou code de sauvegarde, pour changer d'appareil ou se protéger d'un effacement du navigateur.
-// Le code parent n'est pas exporté.
+// Fichier ou code de sauvegarde de tous les joueurs, pour changer d'appareil ou se protéger
+// d'un effacement du navigateur. Le code parent n'est pas exporté.
 const BACKUP_APP = 'fusee-maths';
+const strip = ({ pin, lastBackup, ...data }) => data;
 
-export function exportBackup(state) {
-  const { pin, ...data } = state;
-  return JSON.stringify({ app: BACKUP_APP, version: 1, date: todayStr(), state: data });
+export function exportBackup(list = profiles()) {
+  return JSON.stringify({ app: BACKUP_APP, version: 2, date: todayStr(), profiles: list.map(strip) });
 }
 
 const toBase64 = (text) => {
@@ -252,29 +323,39 @@ const toBase64 = (text) => {
 const fromBase64 = (code) => new TextDecoder().decode(Uint8Array.from(atob(code.replace(/\s+/g, '')), (c) => c.charCodeAt(0)));
 
 // Code à copier-coller (le même contenu que le fichier, en une ligne).
-export const backupCode = (state) => toBase64(exportBackup(state));
+export const backupCode = (list) => toBase64(exportBackup(list));
 
-// Lit un fichier ou un code de sauvegarde. Renvoie la progression, ou lance une erreur lisible.
-export function importBackup(text, current) {
+const validState = (x) => x && typeof x === 'object' && typeof x.stars === 'number' && x.planets && typeof x.planets === 'object';
+
+// Lit un fichier ou un code de sauvegarde. Renvoie la liste des joueurs, ou lance une erreur lisible.
+// Les anciennes sauvegardes (version 1) ne contiennent qu'un joueur.
+export function importBackup(text) {
+  const bad = new Error('Ce fichier ou ce code n\'est pas une sauvegarde de Fusée Maths.');
   let data;
   const raw = String(text || '').trim();
   try {
     data = JSON.parse(raw.startsWith('{') ? raw : fromBase64(raw));
   } catch {
-    throw new Error('Ce fichier ou ce code n\'est pas une sauvegarde de Fusée Maths.');
+    throw bad;
   }
-  const saved = data && data.app === BACKUP_APP ? data.state : null;
-  if (!saved || typeof saved !== 'object' || typeof saved.stars !== 'number' || !saved.planets) {
-    throw new Error('Ce fichier ou ce code n\'est pas une sauvegarde de Fusée Maths.');
-  }
-  // Le code parent reste celui de cet appareil.
-  return { ...fromSaved(saved), pin: current ? current.pin : null };
+  if (!data || data.app !== BACKUP_APP) throw bad;
+  const list = Array.isArray(data.profiles) ? data.profiles : [data.state];
+  if (!list.length || !list.every(validState)) throw bad;
+  return list.map((x) => fromSaved({ ...x, id: x.id || newId() }));
+}
+
+// Remplace tous les joueurs de l'appareil par ceux d'une sauvegarde (le code parent est conservé).
+export function restoreProfiles(list) {
+  const idx = index();
+  idx.ids.forEach((id) => { remove(PROFILE_KEY + id); remove(MISSION_KEY + '-' + id); });
+  list.forEach((p) => write(PROFILE_KEY + p.id, strip(p)));
+  write(INDEX_KEY, { ...idx, ids: list.map((p) => p.id), current: list[0] ? list[0].id : null });
 }
 
 // ------------------------------------------------------------------ Mission en cours
 // La mission est enregistrée à chaque question : si l'application est fermée (téléphone verrouillé,
 // changement d'appli), on peut la reprendre au retour au lieu de la perdre.
-const MISSION_KEY = 'fusee-maths-mission';
+const missionKey = () => MISSION_KEY + '-' + currentId(); // une mission en cours par joueur
 const MISSION_MAX_AGE = 2 * 24 * 3600 * 1000; // au-delà de 2 jours, la mission est oubliée
 
 export function saveMission(m) {
@@ -284,13 +365,13 @@ export function saveMission(m) {
       planetId: m.planetId, kind: m.kind, node: m.node, questions: m.questions, idx: m.idx,
       score: m.score, hits: m.hits, results: m.results, foe: m.foe, theme: m.theme, left, savedAt: Date.now(),
     };
-    localStorage.setItem(MISSION_KEY, JSON.stringify(snap));
+    localStorage.setItem(missionKey(), JSON.stringify(snap));
   } catch { /* stockage indisponible */ }
 }
 
 export function loadMission() {
   try {
-    const m = JSON.parse(localStorage.getItem(MISSION_KEY));
+    const m = JSON.parse(localStorage.getItem(missionKey()));
     if (!m || !Array.isArray(m.questions) || m.idx >= m.questions.length || Date.now() - m.savedAt > MISSION_MAX_AGE) return null;
     if (m.left === 0) return null; // chronomètre écoulé
     return m;
@@ -300,5 +381,5 @@ export function loadMission() {
 }
 
 export function clearMission() {
-  try { localStorage.removeItem(MISSION_KEY); } catch { /* rien à faire */ }
+  try { localStorage.removeItem(missionKey()); } catch { /* rien à faire */ }
 }

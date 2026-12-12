@@ -1,6 +1,8 @@
 # 🚀 Fusée Maths — CE1 et 6e
 
-Une application web ludique pour s'entraîner aux maths du CE1 ou de la 6e, sur téléphone, tablette ou ordinateur. La classe se choisit au premier lancement (et se change dans l'espace parents, sans rien perdre).
+Une application web ludique pour s'entraîner aux maths du CE1 ou de la 6e, sur téléphone, tablette ou ordinateur. La classe se choisit au premier lancement (et se change ensuite sans rien perdre).
+
+**Plusieurs enfants sur le même appareil** : chacun a son profil (prénom, classe, fusée) et toute sa progression à lui (niveaux, étoiles, trophées, aliens, séries, missions en cours, records). Au lancement, l'écran « Qui joue ? » affiche une carte par enfant : un toucher suffit, sans code. On y ajoute, modifie ou supprime un joueur (✏️), et le bouton « Changer de joueur » de l'accueil y ramène. L'espace parents (un seul code pour l'appareil) permet de suivre chaque enfant.
 
 L'enfant pilote une fusée et explore les planètes de sa classe, une par domaine du programme (5 en CE1, 6 en 6e) :
 
@@ -56,7 +58,7 @@ Les contenus suivent le programme de mathématiques 2025 et les quatre séquence
   - une mission interrompue (téléphone verrouillé, appli fermée) peut être **reprise** depuis l'accueil, chronomètre compris ;
   - l'application demande au navigateur de **ne pas effacer** ses données (`navigator.storage.persist`) ;
   - un **bandeau d'alerte** prévient en cas de navigation privée, de lien ouvert dans le navigateur d'une autre appli (Facebook, Instagram…) ou d'utilisation dans Safari sur iPhone (données effacées après 7 jours sans visite : mieux vaut l'ajouter à l'écran d'accueil) ;
-  - l'espace parents permet de **sauvegarder** la progression (fichier ou code à copier) et de la **restaurer**, aussi sur un autre appareil.
+  - l'espace parents permet de **sauvegarder** la progression de tous les joueurs (fichier ou code à copier) et de la **restaurer**, aussi sur un autre appareil.
 - **Hors ligne :** une fois ouverte, l'application fonctionne sans internet et peut être ajoutée à l'écran d'accueil.
 
 ## Mise en ligne (GitHub Pages)
@@ -72,7 +74,7 @@ Aucune dépendance ni étape de compilation : HTML, CSS et JavaScript (modules E
 
 ```bash
 python3 -m http.server 8000   # puis ouvrir http://localhost:8000
-npm test                      # vérifie les exercices générés, la sauvegarde et la reprise de mission
+npm test                      # vérifie les exercices générés, les joueurs, la sauvegarde et la reprise de mission
 ```
 
 - `js/skills.js` : classes, planètes et générateurs d'exercices du CE1 (pour ajouter une notion, ajouter un objet dans la liste de la planète)

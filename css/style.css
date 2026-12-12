@@ -593,3 +593,23 @@ table.month { border-collapse: collapse; font-weight: 700; font-variant-numeric:
 .data-table td:first-child { font-weight: 700; }
 .prog { text-align: left; margin: 0 auto; display: inline-block; background: #fff; border: 2px solid #d3cbf2; border-radius: 14px; padding: 8px 14px 8px 34px; font-weight: 700; }
 .arrows { font-size: 1.3em; letter-spacing: .1em; white-space: nowrap; }
+
+/* Joueurs : « Qui joue ? », plusieurs enfants sur le même appareil */
+.players { max-width: 560px; margin: 0 auto; padding: 32px 16px; text-align: center; }
+.players h1 { font-size: 2.2em; margin-bottom: 20px; }
+.player-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.player-card { position: relative; border-radius: var(--radius); background: #ffffff14; border: 3px solid #ffffff26; color: #fff; }
+.player-card.current { border-color: var(--primary); }
+.player-pick, .player-card.add { width: 100%; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 14px 8px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.player-pick b, .player-card.add b { font-size: 1.15em; word-break: break-word; }
+.player-pick small { color: #cfcaff; display: flex; gap: 6px; align-items: center; }
+.player-card.add { border: 3px dashed #ffffff40; border-radius: var(--radius); }
+.player-card.add span { font-size: 2.4em; line-height: 1; }
+.player-edit { position: absolute; top: 6px; right: 6px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: #ffffff26; font-size: 1em; cursor: pointer; }
+.top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.switch-player { background: none; border: 0; color: #cfcaff; font: inherit; font-size: .8em; text-decoration: underline; cursor: pointer; padding: 0; white-space: nowrap; }
+.back-players { align-self: flex-start; }
+.btn.danger-light { background: none; border-color: #ff8a8d66; color: #ffb3b5; }
+.note-light { margin: -4px 0 0; font-size: .85em; color: #cfcaff; }
+.parent-player { font-size: .9em; display: flex; align-items: center; gap: 6px; }
+.parent-player select { font: inherit; padding: 4px 8px; border-radius: 10px; border: 2px solid var(--line); }

@@ -95,24 +95,71 @@ app.addEventListener('click', (e) => {
 });
 
 // ------------------------------------------------------------------ Accueil
-function renderOnboarding() {
-  let chosen = state.rocket, grade = state.grade || 'ce1';
+// ------------------------------------------------------------------ Joueurs
+// Plusieurs enfants sur le même appareil : chacun choisit son profil en touchant sa carte, sans code.
+const PLAYER_CHOSEN = 'fusee-maths-joueur-choisi'; // le choix vaut jusqu'à la fermeture de l'appli
+const markChosen = () => { try { sessionStorage.setItem(PLAYER_CHOSEN, '1'); } catch { /* rien */ } };
+const wasChosen = () => { try { return sessionStorage.getItem(PLAYER_CHOSEN) === '1'; } catch { return false; } };
+const rocketOf = (s) => (Store.ROCKETS.find((r) => r.id === s.rocket) || Store.ROCKETS[0]).color;
+const gradeOf = (s) => (GRADES.find((g) => g.id === s.grade) || GRADES[0]).name;
+
+function renderPlayers() {
+  const list = Store.profiles();
+  if (!list.length) return renderProfileForm(Store.newProfile(), 'first');
+  screen(`
+    <main class="players">
+      <h1>Qui joue ?</h1>
+      <div class="player-grid">
+        ${list.map((s) => `<div class="player-card ${s.id === state.id ? 'current' : ''}">
+          <button class="player-pick" data-id="${s.id}">${rocket(rocketOf(s), 64)}<b>${escapeHtml(s.name)}</b>
+            <small><span class="grade-chip">${gradeOf(s)}</span> ⭐ ${s.stars}</small></button>
+          <button class="player-edit" data-edit="${s.id}" aria-label="modifier ${escapeHtml(s.name)}">✏️</button>
+        </div>`).join('')}
+        ${list.length < Store.MAX_PROFILES ? '<button class="player-card add" id="add-player"><span>＋</span><b>Ajouter un joueur</b></button>' : ''}
+      </div>
+    </main>`, 'space');
+  app.querySelectorAll('.player-pick').forEach((b) => b.addEventListener('click', () => choosePlayer(b.dataset.id)));
+  app.querySelectorAll('.player-edit').forEach((b) => b.addEventListener('click', () => {
+    const s = Store.switchProfile(b.dataset.edit);
+    if (s) { state = s; renderProfileForm(state, 'edit'); }
+  }));
+  app.querySelector('#add-player')?.addEventListener('click', () => renderProfileForm(Store.newProfile(), 'new'));
+}
+
+function choosePlayer(id) {
+  const s = Store.switchProfile(id);
+  if (!s) return renderPlayers();
+  state = s; mission = null; markChosen(); renderHome();
+}
+
+// Création (premier joueur ou joueur en plus) et modification d'un joueur : prénom, classe, fusée.
+function renderProfileForm(target, mode) {
+  const editing = mode === 'edit';
+  let chosen = target.rocket, grade = target.grade || 'ce1';
+  const rockets = Store.ROCKETS.filter((r) => r.stars <= target.stars);
+  const lead = mode === 'first'
+    ? 'Des aliens farceurs ont envahi les planètes des maths ! Toi seul peux les capturer. Comment t\'appelles-tu, jeune astronaute ?'
+    : editing ? 'Modifie ton profil d\'astronaute.' : 'Un nouvel astronaute rejoint l\'équipage ! Comment t\'appelles-tu ?';
   screen(`
     <main class="onboard">
-      <div class="hero-rocket">${rocket(rocketColor(), 120)}</div>
-      <h1>Fusée Maths</h1>
-      <p class="lead">Des aliens farceurs ont envahi les planètes des maths ! Toi seul peux les capturer. Comment t'appelles-tu, jeune astronaute ?</p>
-      <input id="name" class="name-input" maxlength="20" autocomplete="off" placeholder="Ton prénom" value="${escapeHtml(state.name)}">
+      ${mode === 'first' ? '' : '<button class="btn back-players" id="back">← Retour</button>'}
+      <div class="hero-rocket">${rocket(rocketOf(target), 120)}</div>
+      <h1>${mode === 'first' ? 'Fusée Maths' : editing ? escapeHtml(target.name) : 'Nouveau joueur'}</h1>
+      <p class="lead">${lead}</p>
+      <input id="name" class="name-input" maxlength="20" autocomplete="off" placeholder="Ton prénom" value="${escapeHtml(target.name)}">
       <p class="lead small">Ta classe :</p>
       <div class="grade-pick">${GRADES.map((g) => `<button class="grade-opt ${g.id === grade ? 'on' : ''}" data-g="${g.id}">${g.name}</button>`).join('')}</div>
+      ${editing ? '<p class="note-light">Chaque classe garde sa propre progression.</p>' : ''}
       <p class="lead small">Choisis ta fusée :</p>
-      <div class="rocket-pick">${Store.ROCKETS.filter((r) => r.stars === 0).map((r) =>
+      <div class="rocket-pick">${rockets.map((r) =>
         `<button class="rocket-opt ${r.id === chosen ? 'on' : ''}" data-r="${r.id}">${rocket(r.color, 64)}</button>`).join('')}</div>
-      <button id="go" class="btn primary big">C'est parti ! 🚀</button>
+      <button id="go" class="btn primary big">${editing ? 'Enregistrer ✓' : 'C\'est parti ! 🚀'}</button>
+      ${editing ? `<button class="btn danger-light" id="delete">🗑️ Supprimer ${escapeHtml(target.name)}</button>` : ''}
     </main>`, 'space');
   app.querySelectorAll('.rocket-opt').forEach((b) => b.addEventListener('click', () => {
     chosen = b.dataset.r;
     app.querySelectorAll('.rocket-opt').forEach((x) => x.classList.toggle('on', x === b));
+    app.querySelector('.hero-rocket').innerHTML = rocket(rocketOf({ rocket: chosen }), 120);
   }));
   app.querySelectorAll('.grade-opt').forEach((b) => b.addEventListener('click', () => {
     grade = b.dataset.g;
@@ -121,10 +168,20 @@ function renderOnboarding() {
   const go = () => {
     const input = app.querySelector('#name'), name = input.value.trim();
     if (!name) { input.focus(); input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); return; }
-    state.name = name; state.rocket = chosen; state.grade = grade; persist(); renderHome();
+    if (editing && grade !== target.grade) Store.clearMission(); // la mission en cours était de l'autre classe
+    Object.assign(target, { name, rocket: chosen, grade });
+    state = target; mission = null; persist(); markChosen();
+    if (editing) renderPlayers(); else renderHome();
   };
   app.querySelector('#go').addEventListener('click', go);
   app.querySelector('#name').addEventListener('keydown', (e) => e.key === 'Enter' && go());
+  app.querySelector('#back')?.addEventListener('click', () => { state = Store.load(); renderPlayers(); });
+  app.querySelector('#delete')?.addEventListener('click', () => {
+    if (!confirm(`Supprimer ${target.name} et toute sa progression (étoiles, trophées, aliens, niveaux) ? Cette action est définitive.`)) return;
+    Store.deleteProfile(target.id);
+    state = Store.load(); mission = null;
+    renderPlayers();
+  });
 }
 
 function levelDots(p) {
@@ -142,11 +199,11 @@ function dailyGoal() {
 }
 
 function renderHome() {
-  if (!state.name) return renderOnboarding();
+  if (!state.name) return renderPlayers();
   screen(`
     <header class="top">
       <div class="hello">${rocket(rocketColor(), 44)}<div><b>Salut ${escapeHtml(state.name)} !</b><small><span class="grade-chip">${gradeName()}</span> ${state.streak > 1 ? `🔥 ${state.streak} jours de suite` : 'Prêt pour une mission ?'}</small></div></div>
-      <div class="star-count">⭐ ${state.stars}</div>
+      <div class="top-right"><div class="star-count">⭐ ${state.stars}</div><button class="switch-player" id="switch-player">👥 Changer de joueur</button></div>
     </header>
     <main class="map">
       <div id="safety"></div>
@@ -181,6 +238,7 @@ function renderHome() {
   app.querySelectorAll('[data-arcade]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.arcade.startsWith('memory')) renderMemory(b.dataset.arcade); else startArcade(b.dataset.arcade);
   }));
+  app.querySelector('#switch-player').addEventListener('click', renderPlayers);
   app.querySelector('#resume-mission')?.addEventListener('click', resumeMission);
   app.querySelector('#drop-mission')?.addEventListener('click', () => { Store.clearMission(); renderHome(); });
   showSafety();
@@ -907,7 +965,7 @@ function renderTrophies() {
 
 // ------------------------------------------------------------------ Espace parents
 function renderPinGate() {
-  const creating = !state.pin;
+  const creating = !Store.getPin();
   let first = null, code = '';
   let currentMsg = creating ? 'Première visite : choisissez un code à 4 chiffres pour protéger cet espace.' : 'Entrez votre code parent :';
   const draw = () => {
@@ -928,10 +986,10 @@ function renderPinGate() {
     if (code.length < 4) return draw();
     if (creating && first === null) { first = code; code = ''; currentMsg = 'Confirmez le code :'; return draw(); }
     if (creating) {
-      if (code === first) { state.pin = code; persist(); return renderParent(); }
+      if (code === first) { Store.setPin(code); return renderParent(); }
       first = null; code = ''; currentMsg = 'Les codes ne correspondent pas. Choisissez un code à 4 chiffres :'; return draw();
     }
-    if (code === state.pin) return renderParent();
+    if (code === Store.getPin()) return renderParent();
     code = ''; currentMsg = 'Code incorrect. Réessayez :'; draw();
   };
   draw();
@@ -952,9 +1010,11 @@ function renderParent() {
   const totalOk = Object.values(state.skills).reduce((a, s) => a + s.firstTry, 0);
   const customTables = Array.isArray(state.tables);
   const tablesShown = customTables ? state.tables : TABLES_BY_LEVEL[tablesLevel()];
+  const players = Store.profiles();
 
   screen(`
-    <header class="top"><h2>👪 Espace parents</h2></header>
+    <header class="top"><h2>👪 Espace parents</h2>${players.length > 1 ? `
+      <label class="parent-player">Suivi de <select id="parent-player">${players.map((p) => `<option value="${p.id}" ${p.id === state.id ? 'selected' : ''}>${escapeHtml(p.name)} (${gradeOf(p)})</option>`).join('')}</select></label>` : ''}</header>
     <main class="parent">
       <section class="cards">
         <div><b>${state.missions}</b><small>missions</small></div>
@@ -1029,7 +1089,7 @@ function renderParent() {
         <h3>💾 Sauvegarde de la progression</h3>
         <p class="note">La progression est enregistrée dans ce navigateur, sur cet appareil. Une sauvegarde permet de la retrouver si le navigateur l'efface, ou de la transférer sur un autre appareil.</p>
         <p class="note" id="protect-status"></p>
-        <p class="note">${state.lastBackup ? `Dernière sauvegarde : <b>${state.lastBackup.split('-').reverse().join('/')}</b>` : 'Aucune sauvegarde pour l\'instant.'}</p>
+        <p class="note">${Store.lastBackup() ? `Dernière sauvegarde : <b>${Store.lastBackup().split('-').reverse().join('/')}</b>` : 'Aucune sauvegarde pour l\'instant.'}</p>
         <div class="row-btns">
           <button class="btn" id="backup-file">📥 Télécharger une sauvegarde</button>
           <button class="btn" id="backup-code">📋 Copier le code de sauvegarde</button>
@@ -1057,6 +1117,7 @@ function renderParent() {
     </main>
     ${nav('parent')}`, 'parent-bg');
 
+  app.querySelector('#parent-player')?.addEventListener('change', (e) => { state = Store.switchProfile(e.target.value) || state; mission = null; renderParent(); });
   app.querySelectorAll('[data-lv]').forEach((b) => b.addEventListener('click', () => {
     const p = state.planets[b.dataset.lv];
     p.level = Math.min(5, Math.max(1, p.level + Number(b.dataset.d))); p.xp = 0; p.master = false; persist(); renderParent();
@@ -1083,10 +1144,10 @@ function renderParent() {
   app.querySelector('#pname').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v) { state.name = v; persist(); } });
   app.querySelector('#snd').addEventListener('change', (e) => { state.sound = e.target.checked; persist(); });
   app.querySelector('#auto').addEventListener('change', (e) => { state.autoSpeak = e.target.checked; persist(); });
-  app.querySelector('#newpin').addEventListener('click', () => { state.pin = null; persist(); renderPinGate(); });
+  app.querySelector('#newpin').addEventListener('click', () => { Store.setPin(null); renderPinGate(); });
   bindBackup();
   app.querySelector('#reset').addEventListener('click', () => {
-    if (confirm('Effacer toutes les étoiles, trophées, aliens et niveaux ? Cette action est définitive.')) { state = Store.reset(state); Store.clearMission(); persist(); renderParent(); }
+    if (confirm(`Effacer toutes les étoiles, trophées, aliens et niveaux de ${state.name} ? Cette action est définitive.`)) { state = Store.reset(state); Store.clearMission(); persist(); renderParent(); }
   });
 }
 
@@ -1094,7 +1155,7 @@ function renderParent() {
 function bindBackup() {
   const msg = app.querySelector('#backup-msg');
   const say = (text, ok = true) => { msg.textContent = text; msg.className = `note ${ok ? 'ok' : 'ko'}`; };
-  const stamp = () => { state.lastBackup = todayStr(); persist(); };
+  const stamp = () => Store.stampBackup();
 
   isProtected().then((p) => {
     const el = app.querySelector('#protect-status');
@@ -1103,17 +1164,21 @@ function bindBackup() {
   });
 
   app.querySelector('#backup-file').addEventListener('click', () => {
-    const blob = new Blob([Store.exportBackup(state)], { type: 'application/json' });
+    persist();
+    const players = Store.profiles();
+    const blob = new Blob([Store.exportBackup(players)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `fusee-maths-${(state.name || 'sauvegarde').normalize('NFD').replace(/[^\w-]+/g, '')}-${todayStr()}.json`;
+    const who = players.length === 1 ? players[0].name : 'sauvegarde';
+    a.download = `fusee-maths-${who.normalize('NFD').replace(/[^\w-]+/g, '')}-${todayStr()}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     stamp(); say('Sauvegarde téléchargée. Garde ce fichier précieusement (dans tes fichiers, ou envoie-le toi par e-mail).');
   });
 
   app.querySelector('#backup-code').addEventListener('click', async () => {
-    const code = Store.backupCode(state);
+    persist();
+    const code = Store.backupCode(Store.profiles());
     try {
       await navigator.clipboard.writeText(code);
       stamp(); say('Code copié ! Colle-le dans une note ou un e-mail pour le garder.');
@@ -1125,12 +1190,13 @@ function bindBackup() {
   });
 
   const restore = (text) => {
-    let next;
-    try { next = Store.importBackup(text, state); } catch (e) { return say(e.message, false); }
-    const summary = `${next.name || 'sans prénom'} · ${next.stars} étoile${next.stars > 1 ? 's' : ''} · ${next.missions} mission${next.missions > 1 ? 's' : ''}`;
-    if (!confirm(`Remplacer la progression actuelle par cette sauvegarde ?\n\n${summary}`)) return;
-    state = next; Store.clearMission(); persist(); renderParent();
-    app.querySelector('#backup-msg').textContent = `✅ Progression restaurée : ${summary}.`;
+    let list;
+    try { list = Store.importBackup(text); } catch (e) { return say(e.message, false); }
+    const summary = list.map((p) => `${p.name || 'sans prénom'} (${gradeOf(p)}) · ${p.stars} étoile${p.stars > 1 ? 's' : ''} · ${p.missions} mission${p.missions > 1 ? 's' : ''}`).join('\n');
+    if (!confirm(`Remplacer tous les joueurs de cet appareil par cette sauvegarde ?\n\n${summary}`)) return;
+    Store.restoreProfiles(list);
+    state = list.find((p) => p.id === state.id) || Store.load(); persist(); renderParent();
+    app.querySelector('#backup-msg').textContent = `✅ Progression restaurée : ${summary.replace(/\n/g, ' ; ')}.`;
   };
   app.querySelector('#restore-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -1163,4 +1229,4 @@ if (new URLSearchParams(location.search).has('debug')) {
   window.__state = () => state;
 }
 
-renderHome();
+if (Store.profiles().length >= 2 && !wasChosen()) renderPlayers(); else renderHome();
